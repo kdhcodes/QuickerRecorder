@@ -345,8 +345,9 @@ struct StatusBarItem: View {
                 Button(action: cameraAction, label: {
                     ZStack {
                         Color.white.opacity(0.0001)
-                        Image(systemName: "dot.circle.and.hand.point.up.left.fill")
-                            .font(.system(size: 14, weight: .medium))
+                        // Template image: macOS tints it for the menu bar's light and dark looks.
+                        Image("MenubarIcon")
+                            .renderingMode(.template)
                             .offset(y: 1)
                     }
                 })

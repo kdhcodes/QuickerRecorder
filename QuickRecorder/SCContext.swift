@@ -366,15 +366,12 @@ class SCContext {
                             case .success(let url):
                                 print("Exported video to \(String(describing: url.path))")
                                 copyRecordingIfEnabled(url)
-                                if !ud.bool(forKey: "showPreview") && !ud.bool(forKey: "trimAfterRecord") {
-                                    showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
-                                }
-                                DispatchQueue.main.async {
-                                    if ud.bool(forKey: "trimAfterRecord") {
+                                if ud.bool(forKey: "trimAfterRecord") {
+                                    DispatchQueue.main.async {
                                         AppDelegate.shared.createNewWindow(view: VideoTrimmerView(videoURL: url), title: url.lastPathComponent, only: false)
-                                    } else {
-                                        showPreview(path: url.path)
                                     }
+                                } else {
+                                    showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
                                 }
                             case .failure(let error):
                                 print("Failed to export video: \(error.localizedDescription)")
@@ -409,14 +406,8 @@ class SCContext {
                         try await m4a2mp3(inputUrl: filePath1.url, outputUrl: outPutUrl)
                         try? fd.removeItem(atPath: filePath1)
                         copyRecordingIfEnabled(outPutUrl)
-                        if !ud.bool(forKey: "showPreview") {
-                            let title = "Recording Completed".local
-                            let body = String(format: "File saved to: %@".local, outPutUrl.path.removingPercentEncoding!)
-                            let id = "quickrecorder.completed.\(UUID().uuidString)"
-                            showNotification(title: title, body: body, id: id)
-                        } else {
-                            DispatchQueue.main.async { showPreview(path: outPutUrl.path, image: NSImage(named: "audioIcon")) }
-                        }
+                        let body = String(format: "File saved to: %@".local, outPutUrl.path.removingPercentEncoding!)
+                        showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
                     } catch {
                         showNotification(title: "Failed to save file".local, body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
                     }
@@ -437,14 +428,8 @@ class SCContext {
                     }
                 } else {
                     copyRecordingIfEnabled(filePath.url)
-                    if !ud.bool(forKey: "showPreview") {
-                        let title = "Recording Completed".local
-                        let body = String(format: "File saved to: %@".local, filePath)
-                        let id = "quickrecorder.completed.\(UUID().uuidString)"
-                        showNotification(title: title, body: body, id: id)
-                    } else {
-                        showPreview(path: filePath, image: NSImage(named: "qmaIcon"))
-                    }
+                    let body = String(format: "File saved to: %@".local, filePath)
+                    showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
                 }
             }
         }
@@ -467,15 +452,12 @@ class SCContext {
             // With trimAfterRecord on, this copies the untrimmed file straight away so the
             // clipboard is still right if the trimmer is cancelled or ignored.
             copyRecordingIfEnabled(filePath.url)
-            if !ud.bool(forKey: "showPreview") && !ud.bool(forKey: "trimAfterRecord") {
-                let title = "Recording Completed".local
-                let body = String(format: "File saved to: %@".local, filePath)
-                let id = "quickrecorder.completed.\(UUID().uuidString)"
-                showNotification(title: title, body: body, id: id)
+            if ud.bool(forKey: "trimAfterRecord") {
+                trimVideo()
             } else {
-                showPreview(path: filePath)
+                let body = String(format: "File saved to: %@".local, filePath)
+                showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
             }
-            trimVideo()
         }
         
         streamType = nil
@@ -503,20 +485,6 @@ class SCContext {
         copyFileToClipboard(url)
     }
 
-    static func showPreview(path: String, image: NSImage? = nil) {
-        if !ud.bool(forKey: "showPreview") { return }
-        var previewImage: NSImage?
-        let previewURL = fd.temporaryDirectory.appendingPathComponent("qr-preview.jpg")
-        if image == nil { firstFrame?.nsImage?.saveToFile(previewURL, type: .jpeg) }
-        
-        if let i = image { previewImage = i } else { previewImage = NSImage(contentsOf: previewURL) }
-        if let previewImage = previewImage, let screen = getScreenWithMouse() {
-            let contentView = NSHostingView(rootView: PreviewView(frame: previewImage, filePath: path))
-            previewWindow.contentView = contentView
-            previewWindow.setFrameOrigin(NSPoint(x: screen.frame.maxX - 280, y: screen.frame.minY + 20))
-            previewWindow.orderFront(self)
-        }
-    }
     
     static func m4a2mp3(inputUrl: URL, outputUrl: URL) async throws {
         let progress = Progress()

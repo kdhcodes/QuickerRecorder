@@ -31,6 +31,7 @@ let ud = UserDefaults.standard
 var statusBarItem: NSStatusItem!
 var mouseMonitor: Any?
 var keyMonitor: Any?
+var magnifierCaptureInFlight = false
 var hideMousePointer = false
 var hideScreenMagnifier = false
 let updateTimer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
@@ -40,7 +41,6 @@ let camWindow = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 200, height: 
 let deviceWindow = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 200, height: 200), styleMask: [.fullSizeContentView, .resizable], backing: .buffered, defer: false)
 let controlPanel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
 let countdownPanel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-let previewWindow = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 266, height: 156), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
 
 @main
 struct QuickRecorderApp: App {
@@ -131,7 +131,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     @AppStorage("miniStatusBar")    var miniStatusBar: Bool = false
     @AppStorage("hideSelf")         var hideSelf: Bool = true
     @AppStorage("preventSleep")     var preventSleep: Bool = true
-    @AppStorage("showPreview")      var showPreview: Bool = true
     @AppStorage("background")       var background: BackgroundType = .wallpaper
     @AppStorage("showMouse")        var showMouse: Bool = true
     @AppStorage("frameRate")        var frameRate: Int = 60
@@ -161,12 +160,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         let mouseLocation = event.locationInWindow
         var windowFrame = screenMagnifier.frame
         windowFrame.origin = NSPoint(x: mouseLocation.x - windowFrame.width / 2, y: mouseLocation.y - windowFrame.height / 2)
-        guard let image = NSImage.createScreenShot() else { return }
-        let rect = NSRect(x: mouseLocation.x - 67, y: mouseLocation.y - 58, width: 134, height: 116)
-        let croppedImage = image.trim(rect: rect)
-        screenMagnifier.contentView = NSHostingView(rootView: ScreenMagnifier(screenShot: croppedImage, event: event))
         screenMagnifier.setFrameOrigin(windowFrame.origin)
-        screenMagnifier.orderFront(nil)
+        // One capture at a time; mouse events arrive far faster than captures finish.
+        guard !magnifierCaptureInFlight else { return }
+        magnifierCaptureInFlight = true
+        let region = NSRect(x: mouseLocation.x - 67, y: mouseLocation.y - 58, width: 134, height: 116)
+        Task {
+            let image = await NSImage.captureScreenRegion(region)
+            await MainActor.run {
+                magnifierCaptureInFlight = false
+                guard let image, SCContext.isMagnifierEnabled, !hideScreenMagnifier else { return }
+                screenMagnifier.contentView = NSHostingView(rootView: ScreenMagnifier(screenShot: image, event: event))
+                screenMagnifier.orderFront(nil)
+            }
+        }
     }
     
     func registerGlobalMouseMonitor() {
@@ -232,7 +239,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "enableAEC": false,
                 "recordHDR": false,
                 "preventSleep": true,
-                "showPreview": false,
                 "copyToClipboard": true,
                 "openToAreaSelection": true,
             ]
@@ -240,7 +246,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         
         if highRes == 0 { highRes = 2 }
         if showOnDock { NSApp.setActivationPolicy(.regular) }
-        if isMacOS12 { showPreview = false; remuxAudio = false }
         
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
             if let error = error { print("Notification authorization denied: \(error.localizedDescription)") }
@@ -297,11 +302,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         controlPanel.titlebarAppearsTransparent = true
         controlPanel.isMovableByWindowBackground = true
         
-        previewWindow.level = .statusBar
-        previewWindow.titlebarAppearsTransparent = true
-        previewWindow.titleVisibility = .hidden
-        previewWindow.isReleasedWhenClosed = false
-        previewWindow.backgroundColor = .clear
         
         KeyboardShortcuts.onKeyDown(for: .showPanel) {
             _ = self.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
@@ -550,34 +550,25 @@ extension NSMenuItem {
 }
 
 extension NSImage {
-    static func createScreenShot() -> NSImage? {
-        let excludedAppBundleIDs = [Bundle.main.bundleIdentifier ?? ""]
-        var exclusionPIDs = [Int]()
-        for app in NSWorkspace.shared.runningApplications {
-            if excludedAppBundleIDs.contains(app.bundleIdentifier ?? "") {
-                exclusionPIDs.append(Int(app.processIdentifier))
-            }
-        }
-        
-        let windowDescriptions = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
-        var windowIDs = [CGWindowID]()
-        for windowDict in windowDescriptions {
-            if let windowProcessID = windowDict[kCGWindowOwnerPID as String] as? Int,
-               !exclusionPIDs.contains(windowProcessID),
-               let windowID = windowDict[kCGWindowNumber as String] as? CGWindowID {
-                windowIDs.append(windowID)
-            }
-        }
-        let pointer = UnsafeMutablePointer<UnsafeRawPointer?>.allocate(capacity: windowIDs.count)
-        for (index, window) in windowIDs.enumerated() { pointer[index] = UnsafeRawPointer(bitPattern: UInt(window)) }
-        let cWindowIDArray: CFArray = CFArrayCreate(kCFAllocatorDefault, pointer, windowIDs.count, nil)
-
-        guard let imageRef = CGImage(windowListFromArrayScreenBounds: CGRect.infinite, windowArray: cWindowIDArray, imageOption: []) else {
-            print("No image available")
-            return nil
-        }
-        let factor = SCContext.getScreenWithMouse()?.backingScaleFactor ?? 1.0
-        return NSImage(cgImage: imageRef, size: NSSize(width: CGFloat(imageRef.width)/factor, height: CGFloat(imageRef.height)/factor))
+    /// Captures a region of the screen (Cocoa global coordinates) with ScreenCaptureKit,
+    /// leaving out this app's own windows so the magnifier never captures itself.
+    /// Replaces a CGWindowList full-screen grab, which macOS 26 no longer allows.
+    static func captureScreenRegion(_ region: NSRect) async -> NSImage? {
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: region.midX, y: region.midY)) }),
+              let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
+              let display = content.displays.first(where: { $0.displayID == screen.displayID }) else { return nil }
+        let ownApps = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
+        let filter = SCContentFilter(display: display, excludingApplications: ownApps, exceptingWindows: [])
+        let config = SCStreamConfiguration()
+        // sourceRect is in the display's points with a top-left origin.
+        config.sourceRect = CGRect(x: region.minX - screen.frame.minX,
+                                   y: screen.frame.maxY - region.maxY,
+                                   width: region.width, height: region.height)
+        config.width = Int(region.width * screen.backingScaleFactor)
+        config.height = Int(region.height * screen.backingScaleFactor)
+        config.showsCursor = false
+        guard let cgImage = try? await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config) else { return nil }
+        return NSImage(cgImage: cgImage, size: region.size)
     }
     
     func saveToFile(_ url: URL, type: NSBitmapImageRep.FileType = .png) {

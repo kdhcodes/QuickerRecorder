@@ -101,7 +101,6 @@ struct RecorderView: View {
     @AppStorage("miniStatusBar")    private var miniStatusBar: Bool = false
     @AppStorage("hideSelf")         private var hideSelf: Bool = true
     @AppStorage("preventSleep")     private var preventSleep: Bool = true
-    @AppStorage("showPreview")      private var showPreview: Bool = true
     @AppStorage("copyToClipboard")  private var copyToClipboard: Bool = true
     @AppStorage("openToAreaSelection") private var openToAreaSelection: Bool = true
     @AppStorage("hideCCenter")      private var hideCCenter: Bool = false
@@ -131,10 +130,6 @@ struct RecorderView: View {
                 SDivider()
                 SToggle("Prevent Mac from sleeping while recording", isOn: $preventSleep)
                 SDivider()
-                if #available(macOS 13, *) {
-                    SToggle("Show floating preview after recording", isOn: $showPreview)
-                    SDivider()
-                }
                 SToggle("Open video trimmer after recording", isOn: $trimAfterRecord)
                 SDivider()
                 SToggle("Copy recording to clipboard when done", isOn: $copyToClipboard)
