@@ -19,10 +19,10 @@ let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
-/// Set when the area selector was opened in place of the picker, so Esc returns to it.
-var escapeAreaSelectorToPicker = false
-/// Makes the next open show the picker instead of jumping to area selection.
-var showPickerNextOpen = false
+/// Set when the area selector was opened in place of the launcher, so Esc returns to it.
+var escapeAreaSelectorToLauncher = false
+/// Makes the next open show the launcher instead of jumping to area selection.
+var showLauncherNextOpen = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -304,8 +304,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         
         
         KeyboardShortcuts.onKeyDown(for: .showPanel) {
-            _ = self.applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
-            if SCContext.stream == nil { NSApp.activate(ignoringOtherApps: true) }
+            if SCContext.stream == nil { self.showLauncher() }
         }
         KeyboardShortcuts.onKeyDown(for: .saveFrame) { if SCContext.stream != nil { SCContext.saveFrame = true }}
         KeyboardShortcuts.onKeyDown(for: .screenMagnifier) { if SCContext.stream != nil { SCContext.isMagnifierEnabled.toggle() }}
@@ -349,40 +348,20 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             let w1 = NSApp.windows.filter({ !$0.title.contains("Item-0") && !$0.title.isEmpty && $0.isVisible })
             let w2 = w1.filter({ !$0.title.contains(".qma") })
             if (!w1.isEmpty && w2.isEmpty) || w1.isEmpty {
-                // Fork default: act as if the picker's Screen Area button was clicked. Esc
-                // then brings the picker back (see ScreenshotWindow.myKeyDownEvent).
-                // Needs screen recording permission, so show the picker until it's granted.
-                if ud.bool(forKey: "openToAreaSelection") && scPerm && !showPickerNextOpen {
+                // Fork default: act as if Area mode's Record button was pressed. Esc then
+                // brings up the launcher (see ScreenshotWindow.myKeyDownEvent). Needs
+                // screen recording permission, so show the launcher until it's granted.
+                if ud.bool(forKey: "openToAreaSelection") && scPerm && !showLauncherNextOpen {
                     SCContext.updateAvailableContent {
                         DispatchQueue.main.async {
                             self.showAreaSelectorFollowingMouse()
-                            escapeAreaSelectorToPicker = true
+                            escapeAreaSelectorToLauncher = true
                         }
                     }
                     return false
                 }
-                showPickerNextOpen = false
-                let offset = (!showOnDock && !showMenubar) ? 127 : 0
-                let width = isMacOS12 ? 800 : 928
-                let mainPanel = EscPanel(contentRect: NSRect(x: 0, y: 0, width: width + offset, height: 100), styleMask: [.fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
-                mainPanel.contentView = NSHostingView(rootView: ContentView())
-                mainPanel.title = "QuickRecorder".local
-                mainPanel.isOpaque = false
-                mainPanel.level = .floating
-                mainPanel.isRestorable = false
-                mainPanel.backgroundColor = .clear
-                mainPanel.isReleasedWhenClosed = false
-                mainPanel.isMovableByWindowBackground = true
-                mainPanel.collectionBehavior = [.canJoinAllSpaces]
-                mainPanel.center()
-                if let screen = mainPanel.screen {
-                    let wX = (screen.frame.width - mainPanel.frame.width) / 2 + screen.frame.minX
-                    let wY = (screen.frame.height - mainPanel.frame.height) / 2 + screen.frame.minY
-                    mainPanel.setFrameOrigin(NSPoint(x: wX, y: wY))
-                }
-                mainPanel.makeKeyAndOrderFront(self)
-                if #unavailable(macOS 13) { NSApp.activate(ignoringOtherApps: true) }
-                PopoverState.shared.isShowing = false
+                showLauncherNextOpen = false
+                showLauncher()
             }
         }
         return false

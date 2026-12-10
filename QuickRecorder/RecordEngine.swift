@@ -292,7 +292,10 @@ extension AppDelegate {
             return
         }
         if !audioOnly { registerGlobalMouseMonitor() }
-        DispatchQueue.main.async { updateStatusBar() }
+        DispatchQueue.main.async {
+            updateStatusBar()
+            self.startCameraOverlayIfEnabled()
+        }
         if preventSleep { SleepPreventer.shared.preventSleep(reason: "Screen recording in progress") }
     }
 

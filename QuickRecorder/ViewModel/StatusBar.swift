@@ -181,6 +181,10 @@ struct StatusBarItem: View {
         SCContext.pauseRecording()
     }
 
+    private func launcherAction() {
+        AppDelegate.shared.showLauncher()
+    }
+
     private func cameraAction() {
         popoverState.isShowing = true
     }
@@ -342,7 +346,7 @@ struct StatusBarItem: View {
                     }
                 }
             } else if ud.bool(forKey: "showMenubar") {
-                Button(action: cameraAction, label: {
+                Button(action: launcherAction, label: {
                     ZStack {
                         Color.white.opacity(0.0001)
                         // Template image: macOS tints it for the menu bar's light and dark looks.
@@ -352,18 +356,7 @@ struct StatusBarItem: View {
                     }
                 })
                 .buttonStyle(.plain)
-                .statusBarHit("panel", enabled: inStatusBar, action: cameraAction)
-                .popover(isPresented: $popoverState.isShowing, arrowEdge: .bottom) {
-                    if #available(macOS 13, *) {
-                        ContentViewNew().onAppear{ closeAllWindow() }
-                    } else {
-                        ContentView(fromStatusBar: true)
-                            .onAppear{
-                                closeAllWindow()
-                                if isMacOS12 { NSApp.activate(ignoringOtherApps: true) }
-                            }
-                    }
-                }
+                .statusBarHit("panel", enabled: inStatusBar, action: launcherAction)
             }
         }
         .coordinateSpace(name: statusBarSpace)

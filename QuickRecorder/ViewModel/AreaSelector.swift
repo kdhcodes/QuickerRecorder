@@ -574,10 +574,10 @@ class ScreenshotWindow: NSPanel {
                 NSEvent.removeMonitor(monitor)
                 keyMonitor = nil
             }
-            // Opened in place of the picker: go back to it to choose another mode.
-            if escapeAreaSelectorToPicker {
-                escapeAreaSelectorToPicker = false
-                showPickerNextOpen = true
+            // Opened in place of the launcher, or from it: go back to it to choose another mode.
+            if escapeAreaSelectorToLauncher {
+                escapeAreaSelectorToLauncher = false
+                showLauncherNextOpen = true
                 _ = AppDelegate.shared.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
             }
             return nil
