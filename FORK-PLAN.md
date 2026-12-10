@@ -5,7 +5,9 @@ Handover notes for the agent picking this up. Written 2026-12-10.
 **Status (2026-12-10):**
 - Done: change 1 (menu bar fix, commit `e80925b`) and the bundle ID, product
   name and signing team part of change 6.
-- Not started: changes 2–5, the version bump and user-facing strings in
+- Done, builds, not yet tested by Kevin in a real recording: changes 2 and 3
+  (clipboard).
+- Not started: changes 4 and 5, the version bump and user-facing strings in
   change 6, and signing/release.
 
 ## Background
@@ -86,7 +88,14 @@ the mini (`miniStatusBar`) layouts.
 screen-recording indicator → Stop Sharing, or a Stop hotkey. The Stop hotkey has
 no default and Kevin hasn't set one.
 
-### 2. Copy the recording to the clipboard when it finishes (must have)
+### 2. Copy the recording to the clipboard when it finishes (must have) — DONE
+
+**Done:** setting `copyToClipboard` (on by default). The helper is
+`SCContext.copyRecordingIfEnabled(_:)`, which skips `.qma` packages because they
+are folders. It is called from every finish path listed below, plus iDevice
+recordings (`AVOutputClass.fileOutput(_:didFinishRecordingTo:…)` in
+`AVContext.swift`). The `.qma` export path uses a new `onSaved` callback on
+`AudioPlayerManager.saveFile`. The notes below are kept for context.
 
 - **What:** add a setting, "Copy recording to clipboard when done", on by default
   in this fork. Copy it **as a file**, the way Finder's ⌘C does, so pasting into
@@ -113,7 +122,11 @@ no default and Kevin hasn't set one.
   next to "Show floating preview after recording" (about line 136). Register its
   default with the others in `QuickRecorderApp.swift` (about line 231).
 
-### 3. Make the trimmer copy too (must have)
+### 3. Make the trimmer copy too (must have) — DONE
+
+**Done:** the export success branch in `VideoEditor.swift` calls
+`copyRecordingIfEnabled` with the cropped file. The optional Copy button was not
+added: with the setting on, the untrimmed file is already on the clipboard.
 
 - **Where the trimmer lives:** `QuickRecorder/ViewModel/VideoEditor.swift`,
   `RecorderPlayerModel.observeValue`. On `.okButton` it runs an
@@ -292,8 +305,8 @@ uses PR #294.
 
 ## Suggested next steps
 
-1. Changes 2 and 3 (clipboard), then 5 (Sparkle off), then 4 (cleanup), then
-   the rest of 6 (strings, version).
+1. Change 5 (Sparkle off), then 4 (cleanup), then the rest of 6 (strings,
+   version).
 2. Get an answer on the release route (open question 1).
 3. Set up the release route, cut `1.6.9-kdh.1`, then update
    `pkgs/quickrecorder/default.nix` in workstation-config and switch both laptops.

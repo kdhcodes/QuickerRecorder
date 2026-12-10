@@ -75,6 +75,9 @@ class RecorderPlayerModel: NSObject, ObservableObject {
                                     print("Error: \(error.localizedDescription)")
                                 } else {
                                     print("Trimmed video exported successfully.")
+                                    // Replaces the untrimmed file copied when the recording stopped.
+                                    // Cancelling the trimmer never gets here, so that copy stays.
+                                    SCContext.copyRecordingIfEnabled(filePath.url)
                                     let content = UNMutableNotificationContent()
                                     content.title = "Clip Saved".local
                                     content.body = String(format: "File saved to: %@".local, filePath)
