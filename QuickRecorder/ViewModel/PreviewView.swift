@@ -102,11 +102,7 @@ struct PreviewView: View {
             }
             Divider()
             Button("Copy") {
-                if fd.fileExists(atPath: filePath) {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.writeObjects([filePath.url as NSURL])
-                }
+                SCContext.copyFileToClipboard(filePath.url)
                 closeWindow()
             }
             Button("共享...") { showSharingServicePicker(for: filePath.url) }

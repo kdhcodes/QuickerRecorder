@@ -365,6 +365,7 @@ class SCContext {
                             switch result {
                             case .success(let url):
                                 print("Exported video to \(String(describing: url.path))")
+                                copyRecordingIfEnabled(url)
                                 if !ud.bool(forKey: "showPreview") {
                                     showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
                                 }
@@ -407,6 +408,7 @@ class SCContext {
                     do {
                         try await m4a2mp3(inputUrl: filePath1.url, outputUrl: outPutUrl)
                         try? fd.removeItem(atPath: filePath1)
+                        copyRecordingIfEnabled(outPutUrl)
                         if !ud.bool(forKey: "showPreview") {
                             let title = "Recording Completed".local
                             let body = String(format: "File saved to: %@".local, outPutUrl.path.removingPercentEncoding!)
@@ -431,9 +433,10 @@ class SCContext {
                         let exportMP3 = document.info.exportMP3
                         let format = exportMP3 ? "mp3" : document.info.format
                         let saveURL = fileURL.deletingPathExtension().appendingPathExtension(format)
-                        audioPlayerManager.saveFile(saveURL, saveAsMP3: exportMP3)
+                        audioPlayerManager.saveFile(saveURL, saveAsMP3: exportMP3, onSaved: copyRecordingIfEnabled)
                     }
                 } else {
+                    copyRecordingIfEnabled(filePath.url)
                     if !ud.bool(forKey: "showPreview") {
                         let title = "Recording Completed".local
                         let body = String(format: "File saved to: %@".local, filePath)
@@ -461,6 +464,9 @@ class SCContext {
                     return
                 }
             }
+            // With trimAfterRecord on, this copies the untrimmed file straight away so the
+            // clipboard is still right if the trimmer is cancelled or ignored.
+            copyRecordingIfEnabled(filePath.url)
             if !ud.bool(forKey: "showPreview") {
                 let title = "Recording Completed".local
                 let body = String(format: "File saved to: %@".local, filePath)
@@ -476,6 +482,27 @@ class SCContext {
         firstFrame = nil
     }
     
+    /// Puts a file on the clipboard the way Finder's ⌘C does, so pasting it into a
+    /// chat app attaches the file rather than its path.
+    static func copyFileToClipboard(_ url: URL) {
+        DispatchQueue.main.async {
+            guard fd.fileExists(atPath: url.path) else { return }
+            let pasteboard = NSPasteboard.general
+            pasteboard.clearContents()
+            pasteboard.writeObjects([url as NSURL])
+        }
+    }
+
+    /// Copies a finished recording to the clipboard if "copyToClipboard" is on.
+    /// Called wherever the final file of a recording becomes known. Packages such as
+    /// .qma are skipped: they are folders, so most apps cannot attach them.
+    static func copyRecordingIfEnabled(_ url: URL) {
+        guard ud.bool(forKey: "copyToClipboard") else { return }
+        var isDirectory: ObjCBool = false
+        guard fd.fileExists(atPath: url.path, isDirectory: &isDirectory), !isDirectory.boolValue else { return }
+        copyFileToClipboard(url)
+    }
+
     static func showPreview(path: String, image: NSImage? = nil) {
         if !ud.bool(forKey: "showPreview") { return }
         var previewImage: NSImage?

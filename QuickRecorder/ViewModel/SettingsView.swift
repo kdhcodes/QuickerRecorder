@@ -105,6 +105,7 @@ struct RecorderView: View {
     @AppStorage("hideSelf")         private var hideSelf: Bool = true
     @AppStorage("preventSleep")     private var preventSleep: Bool = true
     @AppStorage("showPreview")      private var showPreview: Bool = true
+    @AppStorage("copyToClipboard")  private var copyToClipboard: Bool = true
     @AppStorage("hideCCenter")      private var hideCCenter: Bool = false
     
     @State private var userColor: Color = Color.black
@@ -137,6 +138,8 @@ struct RecorderView: View {
                     SDivider()
                 }
                 SToggle("Open video trimmer after recording", isOn: $trimAfterRecord)
+                SDivider()
+                SToggle("Copy recording to clipboard when done", isOn: $copyToClipboard)
             }
             SGroupBox {
                 SToggle("Exclude QuickRecorder itself", isOn: $hideSelf)

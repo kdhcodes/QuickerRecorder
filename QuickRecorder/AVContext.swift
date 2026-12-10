@@ -141,6 +141,7 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
     }
 
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
+        if error == nil { SCContext.copyRecordingIfEnabled(outputFileURL) }
         let content = UNMutableNotificationContent()
         content.title = "Recording Completed".local
         content.body = String(format: "File saved to: %@".local, outputFileURL.path)

@@ -240,6 +240,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "recordHDR": false,
                 "preventSleep": true,
                 "showPreview": isMacOS12 ? false : true,
+                "copyToClipboard": true,
                 "savedArea": [String: [String: CGFloat]]()
             ]
         )

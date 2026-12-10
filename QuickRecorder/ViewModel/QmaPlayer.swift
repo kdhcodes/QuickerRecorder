@@ -558,7 +558,9 @@ class AudioPlayerManager: ObservableObject {
         }
     }
     
-    func saveFile(_ url: URL, saveAsMP3: Bool = false) {
+    /// - Parameter onSaved: called with the final file once it is fully written
+    ///   (after the MP3 conversion, when there is one).
+    func saveFile(_ url: URL, saveAsMP3: Bool = false, onSaved: ((URL) -> Void)? = nil) {
         var url = url
         if url.pathExtension == "mp3" { url = url.deletingPathExtension() }
         if url.pathExtension != self.fileFormat { url = url.appendingPathExtension(self.fileFormat) }
@@ -617,12 +619,15 @@ class AudioPlayerManager: ObservableObject {
                             do {
                                 try await SCContext.m4a2mp3(inputUrl: oldURL, outputUrl: newURl)
                                 try? fd.removeItem(at: oldURL)
+                                onSaved?(newURl)
                             } catch {
                                 SCContext.showNotification(title: "Failed to save file".local, body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
                                 return
                             }
                         }
                     }
+                } else {
+                    onSaved?(url)
                 }
                 
                 SCContext.showNotification(title: title, body: body, id: id)
