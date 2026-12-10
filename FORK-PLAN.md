@@ -301,15 +301,24 @@ notarization. `appcast.xml` in the repo root is upstream's and now unused.
 - **Release artifact:** a zipped, notarized `QuickerRecorder.app`, attached to a
   GitHub release on this repo.
 
-### Route options (Kevin hasn't picked one yet)
+### Release route: A, GitHub Actions (chosen 2026-12-10)
 
-- **A. GitHub Actions on a macOS runner** builds, signs, notarizes and uploads the
-  release. Needs the Developer ID `.p12` and an App Store Connect API key in repo
-  secrets. Neither laptop needs Xcode. (Recommended.)
-- **B. A local `make release` script** on kevbook that does the same and uploads
-  with `gh release create`. No secrets in CI.
-- **C. Build inside nix with `xcodebuild`.** Not recommended: it breaks sandbox
-  purity, and both laptops would need Xcode.
+`.github/workflows/release.yml`, written 2026-12-10, **not yet run**:
+- A `v*` tag push builds Release on `macos-latest` (latest stable Xcode), signs with
+  the Developer ID identity from a temporary keychain, verifies the signature,
+  notarizes and staples if the notary secrets are set, zips with `ditto`, and
+  creates a GitHub release. The tag minus "v" becomes `MARKETING_VERSION`; the
+  run number becomes the build number. The release notes and the job summary give
+  the sha256 and the nix SRI hash.
+- A manual run (`workflow_dispatch`) does the same build and uploads the zip as a
+  workflow artifact instead, for testing signing changes.
+- Secrets: `MACOS_CERTIFICATE_P12` (base64 `.p12`) and `MACOS_CERTIFICATE_PASSWORD`
+  are required. `NOTARY_KEY_ID`, `NOTARY_ISSUER_ID` and `NOTARY_KEY_P8` (an App Store
+  Connect API key) are optional.
+- Notarization is probably unnecessary for the nix install: Gatekeeper only checks
+  quarantined files, and nix's `fetchurl` doesn't set the quarantine flag. Not
+  verified yet.
+- An unsigned Release build compiles locally (2026-12-10). Signing in CI is untested.
 
 ## Getting it into nix (in the workstation-config repo)
 
@@ -365,16 +374,17 @@ missing, though the failure was on the Slack cask, not this app.
 
 ## Open questions for Kevin
 
-1. Build and release route: A (CI), B (local script) or C?
-2. Default retention for cleanup: 7 days?
+1. Version scheme for the first tag. `CFBundleShortVersionString` should be plain
+   integers (e.g. `1.7.0`), so `1.6.9-kdh.1` is probably a poor fit.
 
 Answered on 2026-12-10: team 7323Q56UFD is personal; the new bundle ID and name
 are approved (`codes.kdh.QuickerRecorder` / QuickerRecorder); the menu bar fix
-uses PR #294.
+uses PR #294; the release route is A (GitHub Actions); cleanup retention is
+moot while recordings go to the temp folder.
 
 ## Suggested next steps
 
 1. Change 4 (cleanup), then the rest of 6 (strings, version).
-2. Get an answer on the release route (open question 1).
-3. Set up the release route, cut `1.6.9-kdh.1`, then update
+2. Kevin adds the signing secrets, then: a manual workflow run to test signing,
+   then cut `1.6.9-kdh.1`, then update
    `pkgs/quickrecorder/default.nix` in workstation-config and switch both laptops.
