@@ -218,11 +218,16 @@ struct OutputView: View {
             }
             SGroupBox(label: "Save") {
                 SItem(label: "Output Folder") {
-                    Text(String(format: "Currently set to \"%@\"".local, saveDirectory!.lastPathComponent))
+                    Text(saveDirectory == tempSaveDirectory
+                         ? "Temporary folder".local
+                         : String(format: "Currently set to \"%@\"".local, saveDirectory!.lastPathComponent))
                         .font(.footnote)
                         .foregroundColor(Color.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
+                    if saveDirectory != tempSaveDirectory {
+                        Button("Use Temporary", action: { saveDirectory = tempSaveDirectory })
+                    }
                     Button("Select...", action: { updateOutputDirectory() })
                 }
             }

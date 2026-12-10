@@ -9,6 +9,23 @@ class RecorderPlayerModel: NSObject, ObservableObject {
     var fileUrl: URL?
     var playerItem: AVPlayerItem!
     var nsWindow: NSWindow?
+    private var escMonitor: Any?
+
+    /// Esc closes the trimmer without trimming, which leaves the untrimmed recording on
+    /// the clipboard. Only fires while this trimmer window is key.
+    func installEscToClose() {
+        guard escMonitor == nil else { return }
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53, let window = self?.nsWindow, event.window === window else { return event }
+            window.close()
+            return nil
+        }
+    }
+
+    func removeEscToClose() {
+        if let monitor = escMonitor { NSEvent.removeMonitor(monitor) }
+        escMonitor = nil
+    }
     
     override init() {
         self.playerView = AVPlayerView()
@@ -80,7 +97,9 @@ class RecorderPlayerModel: NSObject, ObservableObject {
                                     SCContext.copyRecordingIfEnabled(filePath.url)
                                     let content = UNMutableNotificationContent()
                                     content.title = "Clip Saved".local
-                                    content.body = String(format: "File saved to: %@".local, filePath)
+                                    content.body = ud.bool(forKey: "copyToClipboard")
+                                        ? "Copied to clipboard".local
+                                        : String(format: "File saved to: %@".local, filePath)
                                     content.sound = UNNotificationSound.default
                                     let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
                                     let request = UNNotificationRequest(identifier: "quickrecorder.completed.\(UUID().uuidString)", content: content, trigger: trigger)
@@ -152,8 +171,14 @@ struct VideoTrimmerView: View {
         .background(WindowAccessor(onWindowOpen: { window in
             window?.styleMask.insert(.resizable)
             playerViewModel.nsWindow = window
+            playerViewModel.installEscToClose()
+            // Stop is usually clicked in the menu bar or via a hotkey, so the app isn't
+            // active and the trimmer wouldn't get keyboard input (Esc, Return) otherwise.
+            NSApp.activate(ignoringOtherApps: true)
+            window?.makeKeyAndOrderFront(nil)
             SCContext.trimingList.append(videoURL)
         }, onWindowClose: {
+            playerViewModel.removeEscToClose()
             playerViewModel.playerView.player?.replaceCurrentItem(with: nil)
             playerViewModel.playerView.player = nil
             SCContext.trimingList.removeAll(where: { $0 == videoURL })

@@ -20,6 +20,9 @@ let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
 let fd = FileManager.default
+/// Default output folder. Recordings are usually pasted somewhere and not kept, so they
+/// go to the per-user temp folder, which macOS clears out by itself.
+let tempSaveDirectory = fd.temporaryDirectory.appendingPathComponent("QuickerRecorder").path
 let ud = UserDefaults.standard
 var statusBarItem: NSStatusItem!
 var mouseMonitor: Any?
@@ -197,8 +200,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             }
         }
         
-        lazy var userDesktop = (NSSearchPathForDirectoriesInDomains(.desktopDirectory, .userDomainMask, true) as [String]).first!
-        
         ud.register( // default defaults (used if not set)
             defaults: [
                 "audioFormat": AudioFormat.aac.rawValue,
@@ -216,18 +217,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "pixelFormat": PixFormat.delault.rawValue,
                 "encoder": Encoder.h264.rawValue,
                 "poSafeDelay": 1,
-                "saveDirectory": userDesktop as NSString,
+                "saveDirectory": tempSaveDirectory as NSString,
                 "showMouse": true,
                 "recordMic": false,
                 "remuxAudio": isMacOS12 ? false : true,
                 "recordWinSound": isMacOS12 ? false : true,
-                "trimAfterRecord": false,
+                "trimAfterRecord": true,
                 "showOnDock": true,
                 "showMenubar": false,
                 "enableAEC": false,
                 "recordHDR": false,
                 "preventSleep": true,
-                "showPreview": isMacOS12 ? false : true,
+                "showPreview": false,
                 "copyToClipboard": true,
                 "savedArea": [String: [String: CGFloat]]()
             ]
@@ -337,18 +338,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
         if showOnDock { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true) }
-        // Upstream asked on every launch until "Don't remind me again" was clicked, even
-        // after "Use H.265" or with H.265 already selected. Ask only while the encoder isn't
-        // H.265, and treat either answer as final.
-        let h265TipID = "qr.switch-to-h265.note"
-        if ud.string(forKey: "encoder") != Encoder.h265.rawValue {
-            tips("Would you like to use H.265 format for better video quality and smaller file size?",
-                 id: h265TipID, buttonTitle: "Use H.265", switchButton: true) {
-                ud.setValue(Encoder.h265.rawValue, forKey: "encoder")
-                let never = (ud.object(forKey: "neverRemindMe") as? [String]) ?? []
-                ud.setValue(never + [h265TipID], forKey: "neverRemindMe")
-            }
-        }
     }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {

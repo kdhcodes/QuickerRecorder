@@ -7,9 +7,40 @@ Handover notes for the agent picking this up. Written 2026-12-10.
   name and signing team part of change 6.
 - Done, builds, not yet tested by Kevin in a real recording: changes 2 and 3
   (clipboard).
-- Done: change 5 (Sparkle removed entirely).
-- Not started: change 4, the version bump and user-facing strings in change 6,
-  and signing/release.
+- Done: change 5 (Sparkle removed entirely) and the "Workflow defaults" section
+  below (2026-12-10, not yet tested by Kevin).
+- Change 4 is on hold: recordings now go to the temp folder by default (see
+  below), which macOS clears by itself. Revisit only if Kevin wants cleanup for
+  a folder he picks.
+- Not started: the version bump and user-facing strings in change 6, and
+  signing/release. Kevin may restyle the UI for macOS 27 separately with Claude
+  Design; don't start on that here.
+
+## Workflow defaults (asked for by Kevin, 2026-12-10)
+
+The flow Kevin wants: open recorder → select area → record → stop → the trimmer
+opens **and** the clip is on the clipboard, with no floating preview. Esc closes
+the trimmer and leaves the original on the clipboard; Trim puts the trimmed clip
+on the clipboard. Kevin almost never keeps recordings.
+
+What was changed for it:
+- Defaults in `QuickRecorderApp.swift`: `trimAfterRecord = true`,
+  `showPreview = false`, `saveDirectory = tempSaveDirectory`
+  (`<NSTemporaryDirectory>/QuickerRecorder`, defined next to `fd`). The encoder
+  default stays H.264. Kevin's own stored `encoder` was reset to `h264` with
+  `defaults write`.
+- Settings → Save shows "Temporary folder" when that's the output folder, and has a
+  "Use Temporary" button when it isn't.
+- The H.265 nag on launch is removed.
+- No "Recording Completed" notification for video when the trimmer opens
+  (`SCContext.stopRecording`), since the trimmer is the feedback.
+- Trimmer (`VideoEditor.swift`): activates the app and makes the window key so it
+  gets keyboard input after a menu bar or hotkey stop; a local Esc monitor
+  (`installEscToClose`) closes it; the "Clip Saved" notification says "Copied to
+  clipboard" when that setting is on.
+- **Untested:** whether `NSApp.activate(ignoringOtherApps:)` reliably takes focus
+  on macOS 27 after a menu bar click, and whether Return triggers AVPlayerView's
+  Trim button.
 
 ## Background
 

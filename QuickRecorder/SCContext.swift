@@ -366,7 +366,7 @@ class SCContext {
                             case .success(let url):
                                 print("Exported video to \(String(describing: url.path))")
                                 copyRecordingIfEnabled(url)
-                                if !ud.bool(forKey: "showPreview") {
+                                if !ud.bool(forKey: "showPreview") && !ud.bool(forKey: "trimAfterRecord") {
                                     showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
                                 }
                                 DispatchQueue.main.async {
@@ -467,7 +467,7 @@ class SCContext {
             // With trimAfterRecord on, this copies the untrimmed file straight away so the
             // clipboard is still right if the trimmer is cancelled or ignored.
             copyRecordingIfEnabled(filePath.url)
-            if !ud.bool(forKey: "showPreview") {
+            if !ud.bool(forKey: "showPreview") && !ud.bool(forKey: "trimAfterRecord") {
                 let title = "Recording Completed".local
                 let body = String(format: "File saved to: %@".local, filePath)
                 let id = "quickrecorder.completed.\(UUID().uuidString)"
