@@ -7,8 +7,9 @@ Handover notes for the agent picking this up. Written 2026-12-10.
   name and signing team part of change 6.
 - Done, builds, not yet tested by Kevin in a real recording: changes 2 and 3
   (clipboard).
-- Not started: changes 4 and 5, the version bump and user-facing strings in
-  change 6, and signing/release.
+- Done: change 5 (Sparkle removed entirely).
+- Not started: change 4, the version bump and user-facing strings in change 6,
+  and signing/release.
 
 ## Background
 
@@ -164,7 +165,13 @@ added: with the setting on, the untrimmed file is already on the clipboard.
     folders, which complicates background deletion.
   - Kevin can still pick any folder in Settings (about lines 221–245).
 
-### 5. Turn off Sparkle updates from upstream (must have)
+### 5. Turn off Sparkle updates from upstream (must have) — DONE
+
+**Done:** Sparkle is removed entirely: the SPM package, `Supports/Sparkle.swift`,
+the updater setup and "Check for Updates…" menu item in `QuickRecorderApp.swift`,
+the "Update" section in Settings, and `SUFeedURL`/`SUPublicEDKey` in `Info.plist`.
+This also removes Sparkle's XPC helpers, which would otherwise need signing for
+notarization. `appcast.xml` in the repo root is upstream's and now unused.
 
 - `QuickRecorder/Info.plist` (lines 47–49) has `SUFeedURL` and `SUPublicEDKey`,
   which point at upstream's appcast. Left as is, the fork would offer to "update"
@@ -208,7 +215,7 @@ added: with the setting on, the untrimmed file is already on the clipboard.
 
 - **Toolchain:** Xcode 27.2 is installed on kevbook (`xcodebuild -version` →
   27B52). The project targets macOS 14.2.
-- **SPM dependencies:** Sparkle (≥2.6), KeyboardShortcuts (≥2.2.4), SwiftLAME,
+- **SPM dependencies:** KeyboardShortcuts (≥2.2.4), SwiftLAME,
   `lihaoyun6/MatrixColorSelector` and `lihaoyun6/AECAudioStream`. The last two track
   a branch, so pin them to revisions.
 - **Current signing:** `CODE_SIGN_STYLE = Manual`,
@@ -305,8 +312,7 @@ uses PR #294.
 
 ## Suggested next steps
 
-1. Change 5 (Sparkle off), then 4 (cleanup), then the rest of 6 (strings,
-   version).
+1. Change 4 (cleanup), then the rest of 6 (strings, version).
 2. Get an answer on the release route (open question 1).
 3. Set up the release route, cut `1.6.9-kdh.1`, then update
    `pkgs/quickrecorder/default.nix` in workstation-config and switch both laptops.
