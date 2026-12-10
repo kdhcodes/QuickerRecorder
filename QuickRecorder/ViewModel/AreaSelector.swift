@@ -208,6 +208,10 @@ struct AreaSelector: View {
         .frame(width: 790, height: 90)
         .background(WindowAccessor(onWindowOpen: { w in nsWindow = w }, onWindowClose: {
             DispatchQueue.main.async {
+                // When the selector moves to another display, its replacement is already
+                // open by the time this runs. Tearing down here would close the new
+                // display's overlay (so no box can be drawn) and stop the monitors.
+                if NSApp.windows.contains(where: { $0.title == "Start Recording".local && $0.isVisible }) { return }
                 for w in NSApp.windows.filter({ $0.title == "Area Selector".local }) { w.close() }
                 if let monitor = keyMonitor {
                     NSEvent.removeMonitor(monitor)
@@ -219,10 +223,11 @@ struct AreaSelector: View {
     }
     
     func startRecording() {
+        // A zero-sized area crashes AVAssetWriter, so refuse it while the selector is still open.
+        guard let area = SCContext.screenArea, area.width >= 1, area.height >= 1 else { NSSound.beep(); return }
         closeAllWindow()
         appDelegate.stopGlobalMouseMonitor()
         var window = NSWindow()
-        let area = SCContext.screenArea!
         guard let nsScreen = screen.nsScreen else { return }
         let frame = NSRect(x: Int(area.origin.x + nsScreen.frame.minX - 4),
                            y: Int(area.origin.y + nsScreen.frame.minY - 4),
@@ -244,6 +249,11 @@ struct AreaSelector: View {
 }
 
 class ScreenshotOverlayView: NSView {
+    /// Boxes drawn on each display (by screen name) since the selector opened, so
+    /// clicking over to another display and back restores the box drawn there.
+    /// Cleared each time the selector opens, which then starts with no box.
+    static var sessionAreas = [String: NSRect]()
+
     @AppStorage("areaWidth") private var areaWidth: Int = 600
     @AppStorage("areaHeight") private var areaHeight: Int = 450
     
@@ -257,7 +267,10 @@ class ScreenshotOverlayView: NSView {
     var dragIng: Bool = false
     var activeHandle: ResizeHandle = .none
     var lastMouseLocation: NSPoint?
-    var maxFrame: NSRect?
+    /// Selection at mouse down, restored if the gesture leaves an unusably small one.
+    var rectAtMouseDown: NSRect?
+    /// Smallest area that can be recorded, in points.
+    let minimumSelection: CGFloat = 10
     var size: NSSize
     var force: Bool
 
@@ -279,20 +292,37 @@ class ScreenshotOverlayView: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    // Drawing should start on the very first click, even though the app usually isn't
+    // active when the selector opens (hotkey, menu bar).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    // Cursor rects only apply in the active app's key window; a tracking area that is
+    // always active keeps the crosshair however the selector was opened.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach { removeTrackingArea($0) }
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate], owner: self))
+    }
+    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func mouseEntered(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        selectionRect = NSRect(x: (self.frame.width - size.width) / 2, y: (self.frame.height - size.height) / 2, width: size.width, height: size.height)
-        if !force {
-            let savedArea = ud.object(forKey: "savedArea") as! [String: [String: CGFloat]]
-            if let name = self.window?.screen?.localizedName {
-                if let area = savedArea[name] {
-                    selectionRect = NSRect(x: area["x"]!, y: area["y"]!, width: area["width"]!, height: area["height"]!)
-                }
-            }
+        if force {
+            // Opened from the Resize sheet with an explicit size: centre a box of that size.
+            selectionRect = NSRect(x: (self.frame.width - size.width) / 2, y: (self.frame.height - size.height) / 2, width: size.width, height: size.height)
+        } else if let name = self.window?.screen?.localizedName, let area = Self.sessionAreas[name], bounds.contains(area) {
+            selectionRect = area
+        } else {
+            // No preset box: the screen dims and you drag to draw one straight away.
+            selectionRect = nil
         }
         if self.window != nil {
-            areaWidth = Int(selectionRect!.width)
-            areaHeight = Int(selectionRect!.height)
+            if let rect = selectionRect {
+                areaWidth = Int(rect.width)
+                areaHeight = Int(rect.height)
+            }
             SCContext.screenArea = selectionRect
         }
         updateMaskLayer()
@@ -300,19 +330,12 @@ class ScreenshotOverlayView: NSView {
         setupControlPoints()
     }
 
-    override func draw(_ dirtyRect: NSRect) {
-        super.draw(dirtyRect)
-        maxFrame = dirtyRect
-    }
-
      private func updateMaskLayer() {
         maskLayer?.removeFromSuperlayer()
 
-        guard let rect = selectionRect else { return }
-         
          let path = CGMutablePath()
          path.addRect(bounds)
-         path.addRect(rect)
+         if let rect = selectionRect { path.addRect(rect) }
 
          let mask = CAShapeLayer()
          mask.path = path
@@ -403,6 +426,7 @@ class ScreenshotOverlayView: NSView {
         let location = convert(event.locationInWindow, from: nil)
         initialLocation = location
         lastMouseLocation = location
+        rectAtMouseDown = selectionRect
         activeHandle = handleForPoint(location)
         if let rect = selectionRect, NSPointInRect(location, rect) { dragIng = true }
         AppDelegate.shared.isResizing = true
@@ -475,7 +499,7 @@ class ScreenshotOverlayView: NSView {
             } else {
                 //dragIng = false
                 // 创建新矩形
-                guard let maxFrame = maxFrame else { return }
+                let maxFrame = bounds
                 let origin = NSPoint(x: max(maxFrame.origin.x, min(initialLocation.x, currentLocation.x)), y: max(maxFrame.origin.y, min(initialLocation.y, currentLocation.y)))
                 var maxH = abs(currentLocation.y - initialLocation.y)
                 var maxW = abs(currentLocation.x - initialLocation.x)
@@ -497,8 +521,20 @@ class ScreenshotOverlayView: NSView {
         activeHandle = .none
         dragIng = false
         AppDelegate.shared.isResizing = false
+        // A click outside the box (or a tiny drag) starts a new, near-empty selection.
+        // Keep the previous one instead; a zero-width area crashes the recorder.
+        if let rect = selectionRect, rect.width < minimumSelection || rect.height < minimumSelection {
+            selectionRect = rectAtMouseDown // nil if there was no box yet
+            if let previous = rectAtMouseDown {
+                areaWidth = Int(previous.width)
+                areaHeight = Int(previous.height)
+            }
+        }
+        rectAtMouseDown = nil
         if let rect = selectionRect {
             SCContext.screenArea = rect
+            // Remember it for this display, so switching away and back restores it.
+            if let name = window?.screen?.localizedName { Self.sessionAreas[name] = rect }
         }
     }
 }
@@ -524,14 +560,25 @@ class ScreenshotWindow: NSPanel {
         fatalError("init(coder:) has not been implemented")
     }
 
+    // Borderless panels can't become key by default, so Esc never reached the app. As a
+    // non-activating panel it takes the keyboard without activating the app.
+    override var canBecomeKey: Bool { true }
+
     func myKeyDownEvent(event: NSEvent) -> NSEvent? {
         if event.keyCode == 53 && !event.isARepeat {
-            self.close()
-            for w in NSApp.windows.filter({ $0.title == "Start Recording".local }) { w.close() }
+            // The monitor is shared across display switches, so `self` may be an overlay
+            // that's already closed: close the current selector windows by title.
+            for w in NSApp.windows where w.title == "Area Selector".local || w.title == "Start Recording".local { w.close() }
             AppDelegate.shared.stopGlobalMouseMonitor()
             if let monitor = keyMonitor {
                 NSEvent.removeMonitor(monitor)
                 keyMonitor = nil
+            }
+            // Opened in place of the picker: go back to it to choose another mode.
+            if escapeAreaSelectorToPicker {
+                escapeAreaSelectorToPicker = false
+                showPickerNextOpen = true
+                _ = AppDelegate.shared.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
             }
             return nil
         }

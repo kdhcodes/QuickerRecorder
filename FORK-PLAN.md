@@ -42,6 +42,37 @@ What was changed for it:
   on macOS 27 after a menu bar click, and whether Return triggers AVPlayerView's
   Trim button.
 
+## Area selector fixes (2026-12-10, tested by Kevin on two displays)
+
+Code: `ViewModel/AreaSelector.swift` (`ScreenshotOverlayView`, `ScreenshotWindow`,
+`AreaSelector`) and `AppDelegate.showAreaSelectorFollowingMouse()` /
+`showAreaSelector` in `ViewModel/ContentView.swift`.
+
+- **Opening the app acts like clicking Screen Area** (setting
+  `openToAreaSelection`, on by default; needs `scPerm`). Esc from that selector
+  brings up the picker (`escapeAreaSelectorToPicker` / `showPickerNextOpen` in
+  `QuickRecorderApp.swift`). The ⌘⇧5 hotkey and the picker's own button are unchanged
+  apart from the fixes below.
+- **Switching displays:** the follow-the-pointer logic was copied in three places
+  (`ContentView`, `ContentViewNew`, `AppleScript`); it's now one function, also used by
+  the area hotkey. It switches on click only (upstream also switched on mouse-over),
+  and closes only the selector's windows, not everything.
+- **Bug: no box could be drawn after switching displays.** The old control panel's
+  `onWindowClose` cleanup ran asynchronously after the replacement was open, closing
+  the new overlay and removing the monitors. It now skips cleanup when a visible
+  "Start Recording" panel exists.
+- **Crash: zero-width area** (`AVAssetWriterInput … must specify a positive width`).
+  A click outside the box started a near-empty selection, and new boxes were
+  clipped to the last dirty rect. Now: selections under 10 pt revert to the previous
+  one, new boxes clip to `bounds`, and Start beeps and does nothing without a usable
+  area.
+- **No preset box:** the overlay opens dimmed with a crosshair and you drag at once
+  (`acceptsFirstMouse`, an always-active tracking area for the cursor). Boxes drawn
+  per display are kept in `ScreenshotOverlayView.sessionAreas` until the selector is
+  opened again. The persisted `savedArea` setting was removed.
+- **Esc closes the selector:** the overlay panel can now become key
+  (`canBecomeKey`), and the app is activated when it opens.
+
 ## Background
 
 - **This repo** is `github.com/kdhcodes/QuickerRecorder`, a public fork of

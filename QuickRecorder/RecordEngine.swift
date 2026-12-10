@@ -98,12 +98,6 @@ extension AppDelegate {
             }
         } else {
             if SCContext.streamType == .screen || SCContext.streamType == .screenarea {
-                if SCContext.streamType == .screenarea {
-                    if let area = SCContext.screenArea, let name = screen.nsScreen?.localizedName {
-                        let a = ["x": area.origin.x, "y": area.origin.y, "width": area.width, "height": area.height]
-                        ud.set([name: a], forKey: "savedArea")
-                    }
-                }
                 var excluded = [SCRunningApplication]()
                 var except = [SCWindow]()
                 excluded += excliudedApps

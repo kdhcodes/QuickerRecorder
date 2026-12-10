@@ -168,16 +168,7 @@ struct ContentView: View {
                         closeMainWindow()
                         SCContext.updateAvailableContent {
                             DispatchQueue.main.async {
-                                appDelegate.showAreaSelector(size: NSSize(width: 600, height: 450))
-                                var currentDisplay = SCContext.getSCDisplayWithMouse()
-                                mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .rightMouseDown, .leftMouseDown, .otherMouseDown]) { event in
-                                    let display = SCContext.getSCDisplayWithMouse()
-                                    if display != currentDisplay {
-                                        currentDisplay = display
-                                        closeAllWindow()
-                                        appDelegate.showAreaSelector(size: NSSize(width: 600, height: 450))
-                                    }
-                                }
+                                appDelegate.showAreaSelectorFollowingMouse()
                             }
                         }
                     }, label: {
@@ -340,13 +331,36 @@ struct CountdownView: View {
 
 
 extension AppDelegate {
+    /// Shows the area selector on the display under the pointer, and moves it to another
+    /// display when you click there. Upstream also moved it on mouse-over, which made it
+    /// jump between displays just from moving the pointer.
+    func showAreaSelectorFollowingMouse() {
+        stopGlobalMouseMonitor()
+        escapeAreaSelectorToPicker = false
+        ScreenshotOverlayView.sessionAreas.removeAll()
+        showAreaSelector(size: NSSize(width: 600, height: 450))
+        var currentDisplay = SCContext.getSCDisplayWithMouse()
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown, .otherMouseDown]) { _ in
+            let display = SCContext.getSCDisplayWithMouse()
+            guard display != currentDisplay else { return }
+            currentDisplay = display
+            // Close only the selector's own windows; closeAllWindow() would also close
+            // a trimmer or Settings window that happens to be open.
+            for w in NSApp.windows where w.title == "Area Selector".local || w.title == "Start Recording".local { w.close() }
+            self.showAreaSelector(size: NSSize(width: 600, height: 450))
+        }
+    }
+
     func showAreaSelector(size: NSSize, noPanel: Bool = false) {
         guard let scDisplay = SCContext.getSCDisplayWithMouse() else { return }
         guard let screen = scDisplay.nsScreen else { return }
         let screenshotWindow = ScreenshotWindow(contentRect: screen.frame, backing: .buffered, defer: false, size: size, force: noPanel)
         screenshotWindow.title = "Area Selector".local
-        //screenshotWindow.orderFront(self)
+        screenshotWindow.acceptsMouseMovedEvents = true
+        // Bring the app forward so the overlay gets the keyboard (Esc) and owns the cursor.
+        NSApp.activate(ignoringOtherApps: true)
         screenshotWindow.orderFrontRegardless()
+        screenshotWindow.makeKey()
         if !noPanel {
             let wX = (screen.frame.width - 790) / 2 + screen.frame.minX
             let wY = screen.visibleFrame.minY + 80

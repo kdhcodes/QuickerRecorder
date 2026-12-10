@@ -19,6 +19,10 @@ let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
+/// Set when the area selector was opened in place of the picker, so Esc returns to it.
+var escapeAreaSelectorToPicker = false
+/// Makes the next open show the picker instead of jumping to area selection.
+var showPickerNextOpen = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -230,7 +234,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "preventSleep": true,
                 "showPreview": false,
                 "copyToClipboard": true,
-                "savedArea": [String: [String: CGFloat]]()
+                "openToAreaSelection": true,
             ]
         )
         
@@ -320,7 +324,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         KeyboardShortcuts.onKeyDown(for: .startWithArea) {[self] in
             if SCContext.stream != nil { return }
             closeAllWindow()
-            showAreaSelector(size: NSSize(width: 600, height: 450))
+            showAreaSelectorFollowingMouse()
         }
         KeyboardShortcuts.onKeyDown(for: .startWithWindow) { [self] in
             if SCContext.stream != nil { return }
@@ -345,6 +349,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             let w1 = NSApp.windows.filter({ !$0.title.contains("Item-0") && !$0.title.isEmpty && $0.isVisible })
             let w2 = w1.filter({ !$0.title.contains(".qma") })
             if (!w1.isEmpty && w2.isEmpty) || w1.isEmpty {
+                // Fork default: act as if the picker's Screen Area button was clicked. Esc
+                // then brings the picker back (see ScreenshotWindow.myKeyDownEvent).
+                // Needs screen recording permission, so show the picker until it's granted.
+                if ud.bool(forKey: "openToAreaSelection") && scPerm && !showPickerNextOpen {
+                    SCContext.updateAvailableContent {
+                        DispatchQueue.main.async {
+                            self.showAreaSelectorFollowingMouse()
+                            escapeAreaSelectorToPicker = true
+                        }
+                    }
+                    return false
+                }
+                showPickerNextOpen = false
                 let offset = (!showOnDock && !showMenubar) ? 127 : 0
                 let width = isMacOS12 ? 800 : 928
                 let mainPanel = EscPanel(contentRect: NSRect(x: 0, y: 0, width: width + offset, height: 100), styleMask: [.fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
