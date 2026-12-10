@@ -337,9 +337,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
         if showOnDock { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true) }
-        tips("Would you like to use H.265 format for better video quality and smaller file size?",
-             id: "qr.switch-to-h265.note", buttonTitle: "Use H.265", switchButton: true) {
-            ud.setValue(Encoder.h265.rawValue, forKey: "encoder")
+        // Upstream asked on every launch until "Don't remind me again" was clicked, even
+        // after "Use H.265" or with H.265 already selected. Ask only while the encoder isn't
+        // H.265, and treat either answer as final.
+        let h265TipID = "qr.switch-to-h265.note"
+        if ud.string(forKey: "encoder") != Encoder.h265.rawValue {
+            tips("Would you like to use H.265 format for better video quality and smaller file size?",
+                 id: h265TipID, buttonTitle: "Use H.265", switchButton: true) {
+                ud.setValue(Encoder.h265.rawValue, forKey: "encoder")
+                let never = (ud.object(forKey: "neverRemindMe") as? [String]) ?? []
+                ud.setValue(never + [h265TipID], forKey: "neverRemindMe")
+            }
         }
     }
     
