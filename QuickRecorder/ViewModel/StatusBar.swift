@@ -33,7 +33,8 @@ func updateStatusBar() {
 }
 
 /// The menu bar item.
-/// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens the launcher.
+/// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens the
+///   launcher, a right-click (or Control-click) a menu with Settings and Quit.
 /// - Recording: one red capsule, [❚❚ ■ | ● 00:12]. Clicking pause or stop does that;
 ///   clicking the time opens the recording menu. It's a single image on a plain status
 ///   item button, with the click's position deciding what it does: a SwiftUI view hosted
@@ -67,13 +68,15 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             image?.isTemplate = true
             button.image = image
             button.target = self
-            button.action = #selector(openLauncher)
+            button.action = #selector(idleClicked)
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
             button.setAccessibilityLabel("QuickerRecorder")
             button.toolTip = "QuickerRecorder"
             statusBarItem.isVisible = true
         } else {
             button.target = self
             button.action = #selector(capsuleClicked)
+            button.sendAction(on: [.leftMouseUp])
             button.toolTip = nil
             statusBarItem.menu = nil
             statusBarItem.isVisible = true
@@ -325,6 +328,33 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     // MARK: Actions
 
     @objc private func openLauncher() { AppDelegate.shared.showLauncher() }
+
+    @objc private func idleClicked(_ sender: NSStatusBarButton) {
+        let event = NSApp.currentEvent
+        // TEMPORARY: see capsuleClicked.
+        statusLog.notice("idle click event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) flags=\(event?.modifierFlags.rawValue ?? 0)")
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showIdleMenu(from: sender)
+        } else {
+            openLauncher()
+        }
+    }
+
+    private func showIdleMenu(from button: NSStatusBarButton) {
+        let menu = NSMenu()
+        let settings = NSMenuItem(title: "Settings…".local, action: #selector(openSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+        menu.addItem(.separator())
+        let quit = NSMenuItem(title: "Quit QuickerRecorder".local, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        quit.target = NSApp
+        menu.addItem(quit)
+        button.highlight(true)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        button.highlight(false)
+    }
+
+    @objc private func openSettings() { AppDelegate.shared.openSettingPanel() }
     @objc private func togglePause() { SCContext.pauseRecording(); tick() }
     @objc private func stopFromMenu() { stop() }
     @objc private func toggleMute() { SCContext.micMuted.toggle() }
