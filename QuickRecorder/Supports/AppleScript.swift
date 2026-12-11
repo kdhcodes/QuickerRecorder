@@ -33,7 +33,7 @@ class selectScreen: NSScriptCommand {
                     }
                 } else {
                     closeAllWindow()
-                    AppDelegate.shared.createNewWindow(view: ScreenSelector(), title: "Screen Selector".local)
+                    AppDelegate.shared.showCapturePicker(.displays)
                 }
             }
         }
@@ -93,7 +93,7 @@ class selectApps: NSScriptCommand {
                         return
                     }
                     if s.count != 1 {
-                        AppDelegate.shared.createNewWindow(view: AppSelector(), title: "App Selector".local)
+                        AppDelegate.shared.showCapturePicker(.apps)
                         createAlert(title: "Error".local, message: "This app exists in multiple screens, please select it manually!".local, button1: "OK".local).runModal()
                     } else {
                         AppDelegate.shared.createCountdownPanel(screen: s.first!) {
@@ -102,7 +102,7 @@ class selectApps: NSScriptCommand {
                     }
                 } else {
                     closeAllWindow()
-                    AppDelegate.shared.createNewWindow(view: AppSelector(), title: "App Selector".local)
+                    AppDelegate.shared.showCapturePicker(.apps)
                 }
             }
         }
@@ -133,7 +133,7 @@ class selectWindows: NSScriptCommand {
                         return
                     }
                     if windows.count > 1 {
-                        AppDelegate.shared.createNewWindow(view: WinSelector(), title: "Window Selector".local)
+                        AppDelegate.shared.showCapturePicker(.windows)
                         createAlert(title: "Error".local, message: "Duplicate window exists, please select it manually!".local, button1: "OK".local).runModal()
                         return
                     }
@@ -160,7 +160,7 @@ class selectWindows: NSScriptCommand {
                     }
                 } else {
                     closeAllWindow()
-                    AppDelegate.shared.createNewWindow(view: WinSelector(), title: "Window Selector".local)
+                    AppDelegate.shared.showCapturePicker(.windows)
                 }
             }
         }

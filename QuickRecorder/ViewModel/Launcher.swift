@@ -207,6 +207,12 @@ struct LauncherMoreMenu: View {
             modeRow(.app, symbol: "app")
             modeRow(.idevice, symbol: "iphone")
             modeRow(.audio, symbol: "waveform")
+            actionRow("Choose from a list…", symbol: "square.grid.2x2", shortcut: "") {
+                close()
+                closeMainWindow()
+                AppDelegate.shared.showCapturePicker(.windows)
+            }
+            .help("Pick windows, apps or a display from a list".local)
 
             Divider().padding(.vertical, 6)
 
@@ -429,7 +435,7 @@ extension AppDelegate {
                 }
             }
         case .app:
-            createNewWindow(view: AppSelector(), title: "App Selector".local)
+            showCapturePicker(.apps)
         case .audio:
             guard let display = SCContext.getSCDisplayWithMouse() else { return }
             createCountdownPanel(screen: display) {
@@ -457,7 +463,7 @@ extension AppDelegate {
     /// camera can be checked and dragged into place first. Recording keeps it open.
     func updateCameraPreview() {
         guard SCContext.streamType == nil else { return } // recording: the menu controls it
-        let preparingTitles = [launcherTitle, areaSelectorTitle, "App Selector".local, "Countdown Panel".local]
+        let preparingTitles = [launcherTitle, areaSelectorTitle, capturePickerTitle, "Countdown Panel".local]
         let preparing = NSApp.windows.contains { preparingTitles.contains($0.title) && $0.isVisible }
         if ud.bool(forKey: "cameraOverlay") && preparing {
             if SCContext.recordCam.isEmpty { openChosenCamera() }
