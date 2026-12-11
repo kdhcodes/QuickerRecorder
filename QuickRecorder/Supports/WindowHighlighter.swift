@@ -8,135 +8,48 @@
 import SwiftUI
 import ScreenCaptureKit
 
+/// Outlines each display while picking a window.
 struct CoverView: View {
     var body: some View {
-        Color.clear.overlay { Rectangle().stroke(.blue, lineWidth: 5) }
+        Color.clear.overlay { Rectangle().stroke(Color.accentColor.opacity(0.6), lineWidth: 4) }
     }
 }
 
+/// The highlight over the window under the pointer while picking one to record.
+/// Clicking records that window on its own (its own content, whatever overlaps it).
 struct HighlightMask: View {
     let app: String
     let title: String
     let windowID: Int
-    var appDelegate = AppDelegate.shared
-    @State var window: SCWindow?
-    @State var display: SCDisplay?
-    @State var color: Color = .blue
-    @State var showSheet: Bool = false
-    @State private var isPopoverShowing = false
-    @State private var disableFilter = false
-    @State private var donotCapture = false
-    @State private var autoStop = 0
-    
+    @State private var failed = false
+
     var body: some View {
-        color
-            .opacity(0.2)
-            .cornerRadius(10)
-            .help("\(app) - \(title)")
-            .sheet(isPresented: $showSheet) {
-                HStack(spacing: 4) {
-                    Button(action: {
-                        showSheet = false
-                    }, label: {
-                        VStack{
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 36))
-                                .foregroundStyle(.gray)
-                            Text("Cancel")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 12))
-                        }
-                    }).buttonStyle(.plain)
-                    Spacer()
-                    OptionsView()
-                    Spacer()
-                    Button(action: {
-                        isPopoverShowing = true
-                    }, label: {
-                        Image(systemName: "timer")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.blue)
-                    })
-                    .buttonStyle(.plain)
-                    .padding(.top, 42.5)
-                    .popover(isPresented: $isPopoverShowing, arrowEdge: .bottom, content: {
-                        HStack {
-                            Text(" Stop after".local)
-                            TextField("", value: $autoStop, formatter: NumberFormatter())
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                            Stepper("", value: $autoStop)
-                                .padding(.leading, -10)
-                            Text("minutes ".local)
-                        }
-                        .fixedSize()
-                        .padding()
-                    })
-                    Button(action: {
-                        startRecording()
-                    }, label: {
-                        VStack{
-                            Image(systemName: "record.circle.fill")
-                                .font(.system(size: 36))
-                                .foregroundStyle(.red)
-                            Text("Start")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 12))
-                        }
-                    }).buttonStyle(.plain)
-                }
-                .focusable(false)
-                .frame(width: 640, height: 90)
-                .padding(.horizontal, 40)
-                .onDisappear {
-                    if let mask = WindowHighlighter.shared.mask {
-                        mask.close()
-                    }
-                }
+        ZStack {
+            RoundedRectangle(cornerRadius: 12)
+                .fill((failed ? Color.red : Color.accentColor).opacity(0.15))
+            RoundedRectangle(cornerRadius: 12)
+                .strokeBorder(failed ? Color.red : Color.accentColor, lineWidth: 3)
+            VStack(spacing: 2) {
+                Text(app).font(.system(size: 15, weight: .semibold))
+                Text("Click to record this window · Esc to cancel").font(.system(size: 12)).foregroundStyle(.secondary)
             }
-            .onPressGesture {
-                if let w = WindowHighlighter.shared.getSCWindowWithID(UInt32(windowID)),
-                   let d = SCContext.getSCDisplayWithMouse() {
-                    display = d
-                    window = w
-                    WindowHighlighter.shared.stopMouseMonitor()
-                    showSheet = true
-                    return
-                }
-                color = .red
-                withAnimation(.easeInOut(duration: 0.6)) { color = .blue }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 8)
+            .glassPanel(cornerRadius: 12)
+        }
+        .help("\(app) – \(title)")
+        .onPressGesture {
+            guard let window = WindowHighlighter.shared.getSCWindowWithID(UInt32(windowID)),
+                  let display = SCContext.getSCDisplayWithMouse() else {
+                failed = true
+                withAnimation(.easeInOut(duration: 0.6)) { failed = false }
+                return
             }
-    }
-    
-    func startRecording() {
-        closeAllWindow()
-        switch WindowHighlighter.shared.Mode {
-        case 2:
-            var dashWindow = NSWindow()
-            guard let screen = display, let nsScreen = display?.nsScreen, var area = window?.frame else { return }
-            area = CGRectTransform(cgRect: area)
-            SCContext.screenArea = NSRect(x: area.origin.x - nsScreen.frame.minX, y: area.origin.y - nsScreen.frame.minY, width:area.width, height: area.height)
-            let frame = NSRect(x: Int(area.origin.x - 3),
-                               y: Int(area.origin.y - 3),
-                               width: Int(area.width + 6), height: Int(area.height + 6))
-            dashWindow = NSWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-            dashWindow.hasShadow = false
-            dashWindow.level = .screenSaver
-            dashWindow.ignoresMouseEvents = true
-            dashWindow.isReleasedWhenClosed = false
-            dashWindow.title = "Area Overlayer".local
-            dashWindow.backgroundColor = NSColor.clear
-            dashWindow.contentView = NSHostingView(rootView: DashWindow())
-            dashWindow.orderFront(self)
-            appDelegate.createCountdownPanel(screen: screen) {
-                SCContext.autoStop = autoStop
-                appDelegate.prepRecord(type: "area", screens: display, windows: nil, applications: nil)
-            }
-        default:
-            if let d = display, let w = window {
-                appDelegate.createCountdownPanel(screen: d) {
-                    SCContext.autoStop = autoStop
-                    appDelegate.prepRecord(type: "window" , screens: d, windows: [w], applications: nil)
-                }
+            WindowHighlighter.shared.stopMouseMonitor()
+            closeAllWindow()
+            AppDelegate.shared.createCountdownPanel(screen: display) {
+                SCContext.autoStop = 0
+                AppDelegate.shared.prepRecord(type: "window", screens: display, windows: [window], applications: nil)
             }
         }
     }
@@ -148,25 +61,13 @@ class WindowHighlighter {
     var mouseMonitorL: Any?
     var targetWindowID: Int?
     var mask: EscPanel?
-    var Mode: Int = 1
-    
+
+    /// Starts picking a window: displays are outlined and the window under the pointer is
+    /// highlighted; clicking it records it (see HighlightMask). Upstream also had a mode
+    /// that snapped the area selection to a window ("Window Area"), now removed.
     func registerMouseMonitor(mode: Int = 1) {
         closeAllWindow()
-        Mode = mode
-        DispatchQueue.main.async {
-            var message = ""
-            var id = ""
-            switch mode {
-            case 2:
-                id = "qr.how-to-select.note2"
-                message = "Click on a window to select its area\nor press Esc to cancel.".local
-            default:
-                message = "Click the window you want to record\nor press Esc to cancel.".local
-                id = "qr.how-to-select.note"
-            }
-            tips(message, id: id)
-        }
-        
+
         for screen in NSScreen.screens {
             let cover = EscPanel(contentRect: screen.frame, styleMask: [.nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
             cover.contentView = NSHostingView(rootView: CoverView())

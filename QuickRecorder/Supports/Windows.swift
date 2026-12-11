@@ -16,29 +16,25 @@ struct CountdownView: View {
     var atEnd: () -> Void
 
     var body: some View {
-        ZStack {
-            Color.mypurple.environment(\.colorScheme, .dark)
+        VStack(spacing: 6) {
             Text("\(countdownValue)")
-                .font(.system(size: 72))
-                .foregroundColor(.white)
-                .offset(y: -10)
-            Button(action: {
+                .font(.system(size: 60, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .contentTransition(.numericText(countsDown: true))
+                .animation(.snappy, value: countdownValue)
+            Button("Cancel") {
                 timer?.invalidate()
                 for w in NSApp.windows.filter({
                     $0.title == "Countdown Panel".local ||
                     $0.title == "Area Overlayer".local
                 }) { w.close() }
-            }, label: {
-                ZStack {
-                    Color.white.opacity(0.2)
-                    Text("Cancel").foregroundColor(.white)
-                }.frame(width: 120, height: 24)
-            })
-            .buttonStyle(.plain)
-            .padding(.top, 96)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+            .keyboardShortcut(.cancelAction)
         }
         .frame(width: 120, height: 120)
-        .cornerRadius(10)
+        .glassPanel(cornerRadius: 28)
         .onAppear{
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
