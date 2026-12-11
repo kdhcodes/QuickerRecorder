@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>範囲を選んで、収録して、トリムして、ペースト。</b><br>共有したらすぐ捨てるクリップのための、macOS 用画面収録 App です。</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 署名、公証、リリースの公開については [RELEASING.md](./RELEASING.md) を参照してください。
+
+## サポート
+
+QuickerRecorder が時間の節約に役立ったら、Ko-fi で支援できます。
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## クレジットとライセンス
 

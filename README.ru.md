@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>Выберите область. Запишите. Обрежьте. Вставьте.</b><br>Запись экрана для macOS — для клипов, которыми делятся и которые потом не нужны.</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 В [RELEASING.md](./RELEASING.md) описано, как подписывать, нотаризовать и публиковать выпуски.
+
+## Поддержать
+
+Если QuickerRecorder экономит вам время, его можно поддержать на Ko-fi:
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## Благодарности и лицензия
 

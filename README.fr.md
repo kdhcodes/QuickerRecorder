@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>Sélectionnez une zone. Enregistrez. Découpez. Collez.</b><br>Un enregistreur d’écran pour macOS, pensé pour les extraits que l’on partage puis que l’on jette.</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 [RELEASING.md](./RELEASING.md) explique comment signer, notariser et publier les versions.
+
+## Soutenir
+
+Si QuickerRecorder vous fait gagner du temps, vous pouvez le soutenir sur Ko-fi :
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## Remerciements et licence
 

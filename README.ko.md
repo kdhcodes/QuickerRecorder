@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>영역을 선택하고, 녹화하고, 다듬고, 붙여넣기.</b><br>공유하고 나면 버리는 클립을 위한 macOS 화면 녹화 앱.</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 서명, 공증, 릴리스 게시 방법은 [RELEASING.md](./RELEASING.md)를 참고하세요.
+
+## 후원
+
+QuickerRecorder가 시간을 아껴 주었다면 Ko-fi에서 후원할 수 있습니다.
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## 크레딧 및 라이선스
 

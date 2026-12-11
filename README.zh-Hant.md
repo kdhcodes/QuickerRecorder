@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>選區域。錄製。修剪。貼上。</b><br>一款 macOS 螢幕錄影工具，專為隨手分享、用完即丟的短片而設計。</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 [RELEASING.md](./RELEASING.md) 說明了簽署、公證和發佈新版本的流程。
+
+## 支持
+
+如果 QuickerRecorder 幫你省下了時間，歡迎在 Ko-fi 上支持它：
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## 致謝與授權
 

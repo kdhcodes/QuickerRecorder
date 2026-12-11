@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>Seleziona un'area. Registra. Ritaglia. Incolla.</b><br>Un registratore dello schermo per macOS, pensato per clip da condividere e poi buttare.</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 [RELEASING.md](./RELEASING.md) spiega come firmare, autenticare e pubblicare le release.
+
+## Sostieni
+
+Se QuickerRecorder ti fa risparmiare tempo, puoi sostenerlo su Ko-fi:
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## Riconoscimenti e licenza
 

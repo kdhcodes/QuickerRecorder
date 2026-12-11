@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>Selecciona un área. Graba. Recorta. Pega.</b><br>Un grabador de pantalla para macOS, pensado para clips que compartes y luego desechas.</p>
@@ -77,6 +77,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 [RELEASING.md](./RELEASING.md) explica cómo firmar, notarizar y publicar versiones.
+
+## Apoyar
+
+Si QuickerRecorder te ahorra tiempo, puedes apoyarlo en Ko-fi:
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## Créditos y licencia
 

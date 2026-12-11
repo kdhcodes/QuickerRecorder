@@ -1,5 +1,5 @@
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
+<img src="./img/icon.png" width="160" height="160" />
 </p>
 <h1 align="center">QuickerRecorder</h1>
 <p align="center"><b>Select an area. Record. Trim. Paste.</b><br>A screen recorder for macOS, built for clips you share and throw away.</p>
@@ -76,6 +76,12 @@ swift test --package-path Packages/QuickerRecorderCore
 ```
 
 [RELEASING.md](./RELEASING.md) covers signing, notarizing and publishing releases.
+
+## Support
+
+If QuickerRecorder saves you time, you can support it on Ko-fi:
+
+<a href="https://ko-fi.com/kdhcodes"><img src="https://ko-fi.com/img/githubbutton_sm.svg" alt="Ko-fi" height="36"></a>
 
 ## Credits and licence
 
