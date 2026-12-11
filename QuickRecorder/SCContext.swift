@@ -601,6 +601,17 @@ class SCContext {
         openTrimWindowIfEnabled(filePath.url)
     }
 
+    /// Whether stopping the current recording will open the trim window: the same rule as
+    /// `openTrimWindowIfEnabled` gets at stop. Audio-only MP3 is recorded as .m4a and
+    /// converted afterwards, so it counts as MP3.
+    static var stopWillOpenTrimmer: Bool {
+        guard ud.bool(forKey: "trimAfterRecord"), let path = filePath else { return false }
+        if streamType == .systemaudio && ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !micStarted {
+            return false
+        }
+        return TrimModel.canTrim(path.url)
+    }
+
     /// Opens the trim window for a finished recording if "Open trim window after
     /// recording" is on and the file can be trimmed (not MP3 or a .qma package).
     @discardableResult

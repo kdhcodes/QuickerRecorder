@@ -222,9 +222,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             pause.setShortcut(for: .pauseResume)
             menu.addItem(pause)
         }
-        let trims = ud.bool(forKey: "trimAfterRecord")
-            && (type != .systemaudio || ud.string(forKey: "audioFormat") != AudioFormat.mp3.rawValue)
-        let stop = item(trims ? "Stop and trim" : "Stop",
+        let stop = item(SCContext.stopWillOpenTrimmer ? "Stop and trim" : "Stop",
                         symbol: "stop.fill", action: #selector(stopFromMenu))
         stop.setShortcut(for: .stop)
         menu.addItem(stop)
