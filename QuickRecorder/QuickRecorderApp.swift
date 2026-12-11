@@ -391,6 +391,7 @@ func closeAllWindow(except: String = "") {
        NSApp.windows.contains(where: { $0.title == areaSelectorTitle && $0.isVisible }) {
         AppDelegate.shared.closeAreaSelector()
     }
+    if WindowHighlighter.shared.isPicking { WindowHighlighter.shared.stopMouseMonitor() }
     // The camera overlay is left alone: it's previewed before recording and carries on
     // into it (see AppDelegate.updateCameraPreview); recording's stop closes it.
     for w in NSApp.windows.filter({

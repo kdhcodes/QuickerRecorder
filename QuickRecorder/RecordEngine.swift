@@ -16,8 +16,14 @@ import AECAudioStream
 
 extension AppDelegate {
     @objc func prepRecord(type: String, screens: SCDisplay?, windows: [SCWindow]?, applications: [SCRunningApplication]?, fastStart: Bool = false) {
+        // One recording at a time: start actions that refresh content first (hotkeys) can
+        // both get here before either has set streamType.
+        guard SCContext.streamType == nil else { return }
         // Decided now: AppleScript changes the setting only around this call.
         SCContext.micRequested = recordMic
+        SCContext.mixOnStop = false
+        // Set again below for this recording; abortRecording must not delete the last one.
+        SCContext.filePath = nil
         switch type {
         case "window":  SCContext.streamType = .window
         case "windows":  SCContext.streamType = .windows
@@ -376,7 +382,8 @@ extension AppDelegate {
             default: assertionFailure("loaded unknown video format".local)
         }
 
-        if remuxAudio && SCContext.micRequested && recordWinSound {
+        SCContext.mixOnStop = remuxAudio && SCContext.micRequested && recordWinSound
+        if SCContext.mixOnStop {
             SCContext.filePath = "\(SCContext.getFilePath()).\(fileEnding).\(fileEnding).\(fileEnding)"
         } else {
             SCContext.filePath = "\(SCContext.getFilePath()).\(fileEnding)"

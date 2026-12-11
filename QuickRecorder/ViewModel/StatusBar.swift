@@ -143,7 +143,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         menu.addItem(stop)
         menu.addItem(.separator())
 
-        if ud.bool(forKey: "recordMic") && type != .idevice {
+        if SCContext.micStarted && type != .idevice {
             let mute = item("Mute microphone", symbol: SCContext.micMuted ? "mic.slash" : "mic", action: #selector(toggleMute))
             mute.state = SCContext.micMuted ? .on : .off
             menu.addItem(mute)
@@ -219,7 +219,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         case .idevice: return "iPhone/iPad".local
         case .camera: mode = "Camera".local
         }
-        let mic = ud.bool(forKey: "recordMic"), system = ud.bool(forKey: "recordWinSound") || type == .systemaudio
+        let mic = SCContext.micStarted, system = ud.bool(forKey: "recordWinSound") || type == .systemaudio
         let audio: String
         switch (mic, system) {
         case (true, true): audio = "Mic + System audio".local
@@ -275,6 +275,9 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         if SCContext.streamType == .idevice {
             AVOutputClass.shared.stopRecording()
         } else {
+            // Not yet: between choosing what to record and the capture starting (e.g. while
+            // the encoder warning is up) there's no stream or writer to finish.
+            guard SCContext.stream != nil else { return }
             SCContext.stopRecording()
         }
     }

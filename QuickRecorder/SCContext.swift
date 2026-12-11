@@ -37,6 +37,9 @@ class SCContext {
     /// cancellation. stopRecording tears down only what was started.
     static var micStarted = false
     static var aecStarted = false
+    /// Mic and system audio are mixed into one track when this recording stops (and its
+    /// file was named for that), decided when it starts.
+    static var mixOnStop = false
     /// Capture callbacks for screen and audio run here, one at a time.
     static let captureQueue = DispatchQueue(label: "codes.kdh.QuickerRecorder.capture")
     /// "Discard recording…": the stopped recording's files are deleted instead of kept,
@@ -384,7 +387,7 @@ class SCContext {
                     let err = vW.error?.localizedDescription ?? "Unknow Error"
                     showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
                 } else {
-                    if micWasStarted && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio") {
+                    if mixOnStop {
                         if discardIfRequested(filePath.url) { dispatchGroup.leave(); return }
                         let recordedURL = filePath.url
                         mixAudioTracks(videoURL: recordedURL) { result in
@@ -396,7 +399,9 @@ class SCContext {
                                 // E.g. the mic produced nothing, so there's one audio track.
                                 // Keep the recording unmixed under its normal name.
                                 print("Failed to mix audio, keeping the recording as is: \(error.localizedDescription)")
+                                try? fd.removeItem(at: recordedURL.deletingPathExtension()) // mixed-audio intermediate
                                 finalURL = recordedURL.deletingPathExtension().deletingPathExtension()
+                                try? fd.removeItem(at: finalURL) // a partial export, if any
                                 if (try? fd.moveItem(at: recordedURL, to: finalURL)) == nil { finalURL = recordedURL }
                             }
                             do {
@@ -438,11 +443,12 @@ class SCContext {
         audioFile2 = nil // close audio file2
         if streamType == .systemaudio && !discardIfRequested(filePath.url, filePath1.url) {
             if ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !micWasStarted {
+                let outPutUrl = (String(filePath.dropLast(4)) + ".mp3").url
+                let sourcePath: String = filePath1
                 Task {
-                    let outPutUrl = (String(filePath.dropLast(4)) + ".mp3").url
                     do {
-                        try await m4a2mp3(inputUrl: filePath1.url, outputUrl: outPutUrl)
-                        try? fd.removeItem(atPath: filePath1)
+                        try await m4a2mp3(inputUrl: sourcePath.url, outputUrl: outPutUrl)
+                        try? fd.removeItem(atPath: sourcePath)
                         copyRecordingIfEnabled(outPutUrl)
                         let body = String(format: "File saved to: %@".local, outPutUrl.path.removingPercentEncoding!)
                         showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
@@ -481,7 +487,7 @@ class SCContext {
         AppDelegate.shared.presenterType = "OFF"
         updateStatusBar()
         
-        if !(micWasStarted && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio")) && streamType != .systemaudio {
+        if !mixOnStop && streamType != .systemaudio {
             if let vW = vW {
                 if vW.status != .completed {
                     streamType = nil
@@ -521,8 +527,11 @@ class SCContext {
             aecStarted = false
         }
         if vW?.status == .writing { vW.cancelWriting() } // not a finished writer from before
-        if !filePath.isEmpty { try? fd.removeItem(atPath: filePath) }
+        if let path = filePath, !path.isEmpty { try? fd.removeItem(atPath: path) } // this attempt's file only
         stream = nil
+        autoStop = 0
+        mixOnStop = false
+        AppDelegate.shared.closeCameraOverlay()
         streamType = nil
         startTime = nil
         isPaused = false

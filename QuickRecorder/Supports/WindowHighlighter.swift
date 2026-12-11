@@ -106,14 +106,17 @@ class WindowHighlighter {
         }
     }
         
+    /// Window picking is under way (its Esc monitor is installed).
+    var isPicking: Bool { escMonitor != nil }
+
     func stopMouseMonitor() {
         if let monitor = escMonitor {
             NSEvent.removeMonitor(monitor)
             escMonitor = nil
         }
-        DispatchQueue.main.async {
-            for w in NSApp.windows.filter({ $0.title == "Screen Cover" }) { w.close() }
-        }
+        // Synchronously on main: closing later could hit the covers of a new pick.
+        let closeCovers = { for w in NSApp.windows.filter({ $0.title == "Screen Cover" }) { w.close() } }
+        if Thread.isMainThread { closeCovers() } else { DispatchQueue.main.async(execute: closeCovers) }
         if let monitor = mouseMonitor {
             NSEvent.removeMonitor(monitor)
             mouseMonitor = nil
