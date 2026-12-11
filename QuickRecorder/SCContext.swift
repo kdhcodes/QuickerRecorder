@@ -453,12 +453,26 @@ class SCContext {
                             openTrimWindowIfEnabled(saved)
                         }
                     }
-                } else {
-                    copyRecordingIfEnabled(filePath.url)
-                    if !openTrimWindowIfEnabled(filePath.url) {
-                        let body = String(format: "File saved to: %@".local, filePath)
-                        showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+                } else if micWasStarted,
+                          Trim.audioOnlyEndsAsM4A(audioFormat: ud.string(forKey: "audioFormat") ?? AudioFormat.aac.rawValue) {
+                    // Mic and system audio, unmixed: one .m4a with the two tracks (system
+                    // first, like video recordings), rather than a .qma folder, which the
+                    // trimmer can't open and the clipboard skips.
+                    let package = filePath.url, system = filePath1.url, mic = filePath2.url
+                    let output = package.deletingPathExtension().appendingPathExtension("m4a")
+                    Task {
+                        var saved = package
+                        do {
+                            try await joinAudioTracks(system: system, mic: mic, into: output)
+                            try? fd.removeItem(at: package)
+                            saved = output
+                        } catch {
+                            print("Couldn't join the audio tracks, keeping the .qma package: \(error.localizedDescription)")
+                        }
+                        finishSaving(saved)
                     }
+                } else {
+                    finishSaving(filePath.url)
                 }
             }
         }
@@ -574,6 +588,34 @@ class SCContext {
         try await lameEncoder.encode(priority: .userInitiated)
     }
     
+    /// A finished recording's file: onto the clipboard, then the trimmer or a
+    /// "Recording Completed" notification.
+    static func finishSaving(_ url: URL) {
+        copyRecordingIfEnabled(url)
+        if !openTrimWindowIfEnabled(url) {
+            let body = String(format: "File saved to: %@".local, url.path)
+            showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+        }
+    }
+
+    /// Puts two audio files, system audio then mic, into one .m4a as separate tracks,
+    /// without re-encoding.
+    static func joinAudioTracks(system: URL, mic: URL, into output: URL) async throws {
+        let joined = AVMutableComposition()
+        for url in [system, mic] {
+            let source = AVURLAsset(url: url)
+            guard let track = try await source.loadTracks(withMediaType: .audio).first,
+                  let copy = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { continue }
+            try copy.insertTimeRange(try await track.load(.timeRange), of: track, at: .zero)
+        }
+        guard joined.tracks.count == 2,
+              let export = AVAssetExportSession(asset: joined, presetName: AVAssetExportPresetPassthrough)
+        else { throw CocoaError(.fileWriteUnknown) }
+        try? fd.removeItem(at: output)
+        try await export.export(to: output, as: .m4a)
+    }
+
     static func trimVideo() {
         openTrimWindowIfEnabled(filePath.url)
     }
@@ -585,8 +627,7 @@ class SCContext {
         Trim.stopWillOpenTrimmer(trimAfterRecord: ud.bool(forKey: "trimAfterRecord"),
                                  recordingPathExtension: filePath?.url.pathExtension,
                                  audioOnly: streamType == .systemaudio,
-                                 mp3: ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue,
-                                 micStarted: micStarted)
+                                 audioFormat: ud.string(forKey: "audioFormat") ?? AudioFormat.aac.rawValue)
     }
 
     /// Opens the trim window for a finished recording if "Open trim window after

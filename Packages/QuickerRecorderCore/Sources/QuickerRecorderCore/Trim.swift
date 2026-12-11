@@ -18,14 +18,20 @@ public enum Trim {
         ["mp4", "mov", "m4v", "m4a"].contains(pathExtension.lowercased())
     }
 
-    /// Whether stopping the current recording will open the trimmer. Audio-only MP3 is
-    /// recorded as .m4a and converted after stopping (unless the mic was on, which
-    /// makes a .qma package), so it can't be trimmed either.
+    /// Whether stopping the current recording will open the trimmer. Audio-only
+    /// recordings end up as .m4a for AAC and ALAC, mixed or not (with the mic unmixed,
+    /// its two files are joined into one two-track .m4a), and as MP3, FLAC, Ogg or a
+    /// .qma package otherwise, none of which can be trimmed.
     public static func stopWillOpenTrimmer(trimAfterRecord: Bool, recordingPathExtension: String?,
-                                           audioOnly: Bool, mp3: Bool, micStarted: Bool) -> Bool {
+                                           audioOnly: Bool, audioFormat: String) -> Bool {
         guard trimAfterRecord, let ext = recordingPathExtension else { return false }
-        if audioOnly && mp3 && !micStarted { return false }
+        if audioOnly { return audioOnlyEndsAsM4A(audioFormat: audioFormat) }
         return canTrim(pathExtension: ext)
+    }
+
+    /// Audio-only recordings in these formats end up as one .m4a file.
+    public static func audioOnlyEndsAsM4A(audioFormat: String) -> Bool {
+        ["aac", "alac"].contains(audioFormat)
     }
 
     /// A new in point: inside the clip and at least `minimumLength` before the out point.

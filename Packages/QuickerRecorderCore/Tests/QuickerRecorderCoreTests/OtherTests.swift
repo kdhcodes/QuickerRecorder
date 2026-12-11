@@ -48,17 +48,19 @@ final class TrimTests: XCTestCase {
     }
 
     func testStopAndTrimLabelRule() {
-        func opens(_ ext: String?, trim: Bool = true, audioOnly: Bool = false, mp3: Bool = false, mic: Bool = false) -> Bool {
-            Trim.stopWillOpenTrimmer(trimAfterRecord: trim, recordingPathExtension: ext, audioOnly: audioOnly, mp3: mp3, micStarted: mic)
+        func opens(_ ext: String?, trim: Bool = true, audioOnly: Bool = false, format: String = "aac") -> Bool {
+            Trim.stopWillOpenTrimmer(trimAfterRecord: trim, recordingPathExtension: ext, audioOnly: audioOnly, audioFormat: format)
         }
         XCTAssertTrue(opens("mov"))
         XCTAssertFalse(opens("mov", trim: false))
         XCTAssertFalse(opens(nil))
         XCTAssertTrue(opens("m4a", audioOnly: true))
-        XCTAssertFalse(opens("m4a", audioOnly: true, mp3: true), "converted to MP3 after stopping")
-        XCTAssertFalse(opens("flac", audioOnly: true))
-        XCTAssertFalse(opens("ogg", audioOnly: true))
-        XCTAssertFalse(opens("qma", audioOnly: true, mp3: true, mic: true))
+        XCTAssertTrue(opens("m4a", audioOnly: true, format: "alac"))
+        XCTAssertTrue(opens("qma", audioOnly: true), "mic + system audio, joined into one .m4a")
+        XCTAssertFalse(opens("m4a", audioOnly: true, format: "mp3"), "converted to MP3 after stopping")
+        XCTAssertFalse(opens("flac", audioOnly: true, format: "flac"))
+        XCTAssertFalse(opens("ogg", audioOnly: true, format: "opus"))
+        XCTAssertFalse(opens("qma", audioOnly: true, format: "mp3"))
     }
 
     func testInAndOutPointsStayInOrder() {
