@@ -46,6 +46,11 @@ let countdownPanel = NNSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, heigh
 struct QuickRecorderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    init() {
+        // Dock icon and ⌘-Tab while a window is open, even with "Keep in Dock" off.
+        DockPolicy.shared.start()
+    }
+
     var body: some Scene {
         DocumentGroup(newDocument: qmaPackageHandle()) { file in
             //if SCContext.stream == nil {
@@ -70,6 +75,10 @@ struct QuickRecorderApp: App {
         .handlesExternalEvents(matching: [])
         .commands {
             CommandGroup(replacing: .newItem) {}
+            // The About panel holds the licence notices (see showAboutPanel).
+            CommandGroup(replacing: .appInfo) {
+                Button(String(format: "About %@".local, Bundle.main.appName), action: showAboutPanel)
+            }
         }
     }
 }

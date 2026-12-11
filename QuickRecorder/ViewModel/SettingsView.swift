@@ -92,7 +92,6 @@ struct SettingsView: View {
                 .tag(section)
             }
             .searchable(text: $search, placement: .sidebar)
-            .safeAreaInset(edge: .bottom) { footer }
             .navigationSplitViewColumnWidth(230)
             .onChange(of: search) { _, _ in
                 if let selection, !sections.contains(selection) { self.selection = sections.first }
@@ -112,18 +111,42 @@ struct SettingsView: View {
             .navigationTitle((selection ?? .general).title)
         }
         .frame(minWidth: 760, minHeight: 520)
+        .background(SettingsWindowHook())
+    }
+}
+
+/// Esc closes the Settings window, unless a text field, the search field or a shortcut
+/// recorder is being edited (the field editor is first responder then), where Esc keeps
+/// its usual meaning. A shortcut recorder that's recording consumes Esc itself.
+private struct SettingsWindowHook: NSViewRepresentable {
+    final class HookView: NSView {
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard let window = self?.window, event.window === window,
+                      event.keyCode == 53, // Esc
+                      event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting([.capsLock, .function, .numericPad]).isEmpty,
+                      window.attachedSheet == nil,
+                      !(window.firstResponder is NSText),
+                      !(window.firstResponder is KeyboardShortcuts.RecorderCocoa)
+                else { return event }
+                window.performClose(nil)
+                return nil
+            }
+        }
+
+        deinit {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+        }
     }
 
-    /// Keeps the attribution the AGPL asks for visible.
-    private var footer: some View {
-        let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
-        return Text(.init(String(format: "QuickerRecorder %@ · fork of [QuickRecorder](https://github.com/lihaoyun6/QuickRecorder)".local, version)))
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-    }
+    func makeNSView(context: Context) -> HookView { HookView() }
+    func updateNSView(_ nsView: HookView, context: Context) {}
 }
 
 // MARK: - General
@@ -148,11 +171,13 @@ struct GeneralSettings: View {
                             print("Failed to \(enabled ? "enable" : "disable") launch at login: \(error.localizedDescription)")
                         }
                     }
-                Toggle("Show in Dock", isOn: $showOnDock)
-                    .onChange(of: showOnDock) { _, show in
-                        NSApp.setActivationPolicy(show ? .regular : .accessory)
-                        if !show { NSApp.activate(ignoringOtherApps: true) }
-                    }
+                VStack(alignment: .leading, spacing: 4) {
+                    Toggle("Keep in Dock when idle", isOn: $showOnDock)
+                        .onChange(of: showOnDock) { _, _ in DockPolicy.shared.update() }
+                    Text("QuickerRecorder always shows in the Dock and app switcher while one of its windows is open.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 Toggle("Show in menu bar", isOn: $showMenubar)
                     .onChange(of: showMenubar) { _, _ in updateStatusBar() }
                 if !showOnDock && !showMenubar {
@@ -170,13 +195,21 @@ struct GeneralSettings: View {
             Section("Saving") {
                 LabeledContent("Output folder") {
                     HStack {
-                        Text(saveDirectory == tempSaveDirectory ? "Temporary folder".local : (saveDirectory ?? "").lastPathComponent)
+                        Text(usesTempFolder ? "Temporary folder".local : (saveDirectory ?? "").lastPathComponent)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
                             .help(saveDirectory ?? "")
-                        if saveDirectory != tempSaveDirectory {
-                            Button("Use Temporary") { saveDirectory = tempSaveDirectory }
+                        if !usesTempFolder {
+                            Button {
+                                saveDirectory = tempSaveDirectory
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.red)
+                            }
+                            .buttonStyle(.borderless)
+                            .help("Use the temporary folder")
+                            .accessibilityLabel("Use the temporary folder")
                         }
                         Button("Choose…", action: chooseFolder)
                     }
@@ -184,7 +217,19 @@ struct GeneralSettings: View {
                 Toggle("Copy recording to clipboard when done", isOn: $copyToClipboard)
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            // The About panel carries the AGPL notices; this reaches it when the app has
+            // no Dock icon (and so no menu bar of its own).
+            Button(String(format: "About %@".local, Bundle.main.appName), action: showAboutPanel)
+                .buttonStyle(.borderless)
+                .controlSize(.small)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, 12)
+        }
     }
+
+    private var usesTempFolder: Bool { (saveDirectory ?? tempSaveDirectory) == tempSaveDirectory }
 
     private func chooseFolder() {
         let panel = NSOpenPanel()
@@ -414,13 +459,105 @@ struct ShortcutSettings: View {
 
 struct ExcludedAppsSettings: View {
     var body: some View {
-        Form {
-            Section {
-                BundleSelector()
-            } footer: {
-                Text("These apps are left out of full screen and area recordings. An app opened after recording starts can't be excluded.")
-            }
+        BundleSelector() // see AppBlockSelector.swift
+    }
+}
+
+// MARK: - About
+
+/// The standard About panel, with the notices AGPL-3.0 §5(d) asks an interactive UI to
+/// show: that this is a modified QuickRecorder, its licence, and that there's no warranty.
+func showAboutPanel() {
+    let paragraph = NSMutableParagraphStyle()
+    paragraph.alignment = .center
+    let base: [NSAttributedString.Key: Any] = [
+        .font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize),
+        .foregroundColor: NSColor.labelColor,
+        .paragraphStyle: paragraph,
+    ]
+    func link(_ text: String, _ url: String) -> NSAttributedString {
+        var attributes = base
+        attributes[.link] = URL(string: url)
+        return NSAttributedString(string: text, attributes: attributes)
+    }
+    func plain(_ text: String) -> NSAttributedString { NSAttributedString(string: text, attributes: base) }
+
+    let credits = NSMutableAttributedString()
+    credits.append(plain("QuickerRecorder is a modified version of ".local))
+    credits.append(link("QuickRecorder", "https://github.com/lihaoyun6/QuickRecorder"))
+    credits.append(plain(" by lihaoyun6.\n\n".local))
+    credits.append(plain("It is free software, licensed under the ".local))
+    credits.append(link("GNU Affero General Public License v3.0".local, "https://www.gnu.org/licenses/agpl-3.0.html"))
+    credits.append(plain(". It comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law.".local))
+
+    NSApp.activate(ignoringOtherApps: true)
+    NSApp.orderFrontStandardAboutPanel(options: [
+        .applicationName: Bundle.main.appName,
+        .credits: credits,
+        // Replaces the inherited "All rights reserved" (Info.plist), which contradicts the licence.
+        NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "Copyright © 2024 lihaoyun6 and contributors".local,
+    ])
+}
+
+// MARK: - Dock and app switcher
+
+/// Without "Keep in Dock when idle" the app is an accessory (no Dock icon, not in ⌘-Tab).
+/// While one of its ordinary windows is open (Settings, a trim window, the capture
+/// picker, a player) it's a regular app, so it can be found in the Dock and app switcher;
+/// it goes back to accessory when the last one closes. Panels and overlays (launcher,
+/// area selector, highlight covers, camera, countdown, recording controls) don't count.
+/// Driven by window notifications, so individual windows don't need to know about it.
+final class DockPolicy {
+    static let shared = DockPolicy()
+    private var observers = [NSObjectProtocol]()
+    private var updateScheduled = false
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let names: [Notification.Name] = [
+            NSWindow.didBecomeKeyNotification, NSWindow.didBecomeMainNotification,
+            NSWindow.didResignKeyNotification, NSWindow.willCloseNotification,
+            // Visibility changes, including windows ordered out without closing (Settings).
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didMiniaturizeNotification, NSWindow.didDeminiaturizeNotification,
+        ]
+        for name in names {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                self?.scheduleUpdate()
+            })
         }
+    }
+
+    /// Updates on the next turn of the run loop: a window posts willClose (and resigns key)
+    /// while it's still visible.
+    private func scheduleUpdate() {
+        guard !updateScheduled else { return }
+        updateScheduled = true
+        DispatchQueue.main.async { [self] in
+            updateScheduled = false
+            update()
+        }
+    }
+
+    func update() {
+        let regular = ud.bool(forKey: "showOnDock") || NSApp.windows.contains(where: Self.counts)
+        let policy: NSApplication.ActivationPolicy = regular ? .regular : .accessory
+        guard NSApp.activationPolicy() != policy else { return }
+        let wasActive = NSApp.isActive
+        NSApp.setActivationPolicy(policy)
+        // Becoming an accessory can deactivate the app. Stay active only if a panel that
+        // takes the keyboard is still up (e.g. the area selector after the picker closed);
+        // with nothing left, let focus go back to the previous app.
+        if policy == .accessory, wasActive,
+           NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeKey }) {
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    private static func counts(_ window: NSWindow) -> Bool {
+        !(window is NSPanel)
+            && window.styleMask.contains(.titled)
+            && (window.isVisible || window.isMiniaturized)
     }
 }
 
