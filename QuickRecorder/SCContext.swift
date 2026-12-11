@@ -655,122 +655,77 @@ class SCContext {
         }
     }
     
+    /// Mixes the system audio and mic tracks of a finished recording into one track, so
+    /// players that only play the first audio track (most of them) play both. Calls back
+    /// with the mixed file, or an error if it couldn't be mixed (e.g. the mic produced
+    /// nothing, so there's only one track); the caller then keeps the recording as is.
     static func mixAudioTracks(videoURL: URL, completion: @escaping (Result<URL, Error>) -> Void) {
         showNotification(title: "Still Processing".local, body: "Mixing audio track...".local, id: "quickrecorder.processing.\(UUID().uuidString)")
-        
-        let asset = AVAsset(url: videoURL)
-        let audioOutputURL = videoURL.deletingPathExtension()
-        let outputURL = audioOutputURL.deletingPathExtension()
-        let audioOnlyComposition = AVMutableComposition()
-        
-        let fileEnding = ud.string(forKey: "videoFormat") ?? ""
-        var fileType: AVFileType?
-        switch fileEnding {
-        case VideoFormat.mov.rawValue: fileType = AVFileType.mov
-        case VideoFormat.mp4.rawValue: fileType = AVFileType.mp4
-        default: assertionFailure("loaded unknown video format".local)
+        Task {
+            do { completion(.success(try await mixedAudio(videoURL))) }
+            catch { completion(.failure(error)) }
         }
-        
-        let audioTracks = asset.tracks(withMediaType: .audio)
-        guard audioTracks.count > 1 else {
-            completion(.failure(NSError(domain: "AudioTrackError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not enough audio tracks found."])))
-            return
-        }
-        
-        for audioTrack in audioTracks {
-            if let compositionAudioTrack = audioOnlyComposition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                do {
-                    try compositionAudioTrack.insertTimeRange(CMTimeRange(start: .zero, duration: asset.duration), of: audioTrack, at: .zero)
-                } catch {
-                    completion(.failure(NSError(domain: "AudioTrackInsertionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to insert audio track: \(error.localizedDescription)"])))
-                    return
-                }
+    }
+
+    enum MixError: LocalizedError {
+        case notEnoughAudioTracks, noVideoTrack, cannotExport
+        var errorDescription: String? {
+            switch self {
+            case .notEnoughAudioTracks: return "Not enough audio tracks found."
+            case .noVideoTrack: return "Failed to get video track."
+            case .cannotExport: return "Failed to create export session."
             }
         }
-        
+    }
+
+    /// The recording is "name.ext.ext.ext". The audio tracks are mixed into an audio-only
+    /// "name.ext.ext", which is then joined with the untouched video into "name.ext".
+    /// Both intermediates are deleted once the final file is written.
+    private static func mixedAudio(_ recordingURL: URL) async throws -> URL {
+        let mixedAudioURL = recordingURL.deletingPathExtension()
+        let outputURL = mixedAudioURL.deletingPathExtension()
+        let fileType: AVFileType = ud.string(forKey: "videoFormat") == VideoFormat.mov.rawValue ? .mov : .mp4
+
+        let recording = AVURLAsset(url: recordingURL)
+        let duration = try await recording.load(.duration)
+        let range = CMTimeRange(start: .zero, duration: duration)
+        let audioTracks = try await recording.loadTracks(withMediaType: .audio)
+        guard audioTracks.count > 1 else { throw MixError.notEnoughAudioTracks }
+        guard let videoTrack = try await recording.loadTracks(withMediaType: .video).first else { throw MixError.noVideoTrack }
+
+        // 1. Every audio track, at full volume, mixed down to one.
+        let audioOnly = AVMutableComposition()
+        var mixInputs = [AVMutableAudioMixInputParameters]()
+        for track in audioTracks {
+            guard let copy = audioOnly.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            try copy.insertTimeRange(range, of: track, at: .zero)
+            mixInputs.append(AVMutableAudioMixInputParameters(track: copy))
+        }
         let audioMix = AVMutableAudioMix()
-        audioMix.inputParameters = audioTracks.map {
-            let parameters = AVMutableAudioMixInputParameters(track: $0)
-            parameters.trackID = $0.trackID
-            return parameters
+        audioMix.inputParameters = mixInputs
+        guard let mixing = AVAssetExportSession(asset: audioOnly, presetName: AVAssetExportPresetHighestQuality) else { throw MixError.cannotExport }
+        mixing.audioMix = audioMix
+        try? fd.removeItem(at: mixedAudioURL)
+        try await mixing.export(to: mixedAudioURL, as: fileType)
+
+        // 2. The video as it was recorded, plus the mixed audio, without re-encoding.
+        let mixedAudio = AVURLAsset(url: mixedAudioURL)
+        let mixedTracks = try await mixedAudio.loadTracks(withMediaType: .audio)
+        guard !mixedTracks.isEmpty else { throw MixError.notEnoughAudioTracks }
+        let joined = AVMutableComposition()
+        guard let video = joined.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw MixError.noVideoTrack }
+        try video.insertTimeRange(range, of: videoTrack, at: .zero)
+        for track in mixedTracks {
+            guard let audio = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
+            let mixedRange = try await track.load(.timeRange)
+            try audio.insertTimeRange(CMTimeRange(start: .zero, duration: min(duration, mixedRange.duration)), of: track, at: .zero)
         }
-        
-        guard let audioExportSession = AVAssetExportSession(asset: audioOnlyComposition, presetName: AVAssetExportPresetHighestQuality) else {
-            completion(.failure(NSError(domain: "AudioExportSessionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create audio export session."])))
-            return
-        }
-        audioExportSession.outputURL = audioOutputURL
-        audioExportSession.outputFileType = fileType ?? .mp4
-        audioExportSession.audioMix = audioMix
-        
-        audioExportSession.exportAsynchronously {
-            
-            switch audioExportSession.status {
-            case .completed:
-                let audioAsset = AVAsset(url: audioOutputURL)
-                let composition = AVMutableComposition()
-                
-                guard let videoTrack = asset.tracks(withMediaType: .video).first,
-                      let compositionVideoTrack = composition.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else {
-                    completion(.failure(NSError(domain: "VideoTrackError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to get video track."])))
-                    return
-                }
-                
-                do {
-                    try compositionVideoTrack.insertTimeRange(CMTimeRange(start: .zero, duration: asset.duration), of: videoTrack, at: .zero)
-                } catch {
-                    completion(.failure(NSError(domain: "VideoTrackInsertionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to insert video track: \(error.localizedDescription)"])))
-                    return
-                }
-                
-                let audioTracks = audioAsset.tracks(withMediaType: .audio)
-                guard audioTracks.count >= 1 else {
-                    completion(.failure(NSError(domain: "AudioTrackError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Not enough audio tracks found."])))
-                    return
-                }
-                
-                for audioTrack in audioTracks {
-                    if let compositionAudioTrack = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) {
-                        do {
-                            try compositionAudioTrack.insertTimeRange(CMTimeRange(start: .zero, duration: asset.duration), of: audioTrack, at: .zero)
-                        } catch {
-                            completion(.failure(NSError(domain: "AudioTrackInsertionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to insert audio track: \(error.localizedDescription)"])))
-                            return
-                        }
-                    }
-                }
-                
-                guard let exportSession = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetPassthrough) else {
-                    completion(.failure(NSError(domain: "ExportSessionError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Failed to create export session."])))
-                    return
-                }
-                
-                exportSession.outputURL = outputURL
-                exportSession.outputFileType = fileType ?? .mp4
-                exportSession.audioMix = audioMix
-                
-                exportSession.exportAsynchronously {
-                    switch exportSession.status {
-                    case .completed:
-                        let  fileManager = fd
-                        try? fileManager.removeItem(at: videoURL)
-                        try? fileManager.removeItem(atPath: audioOutputURL.path)
-                        completion(.success(outputURL))
-                    case .failed:
-                        completion(.failure(exportSession.error ?? NSError(domain: "ExportError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Export failed for an unknown reason."])))
-                    case .cancelled:
-                        completion(.failure(NSError(domain: "ExportCancelled", code: -1, userInfo: [NSLocalizedDescriptionKey: "Export was cancelled."])))
-                    default:
-                        break
-                    }
-                }
-            case .failed:
-                completion(.failure(audioExportSession.error ?? NSError(domain: "ExportError", code: -1, userInfo: [NSLocalizedDescriptionKey: "Export failed for an unknown reason."])))
-            case .cancelled:
-                completion(.failure(NSError(domain: "ExportCancelled", code: -1, userInfo: [NSLocalizedDescriptionKey: "Export was cancelled."])))
-            default:
-                break
-            }
-        }
+        guard let joining = AVAssetExportSession(asset: joined, presetName: AVAssetExportPresetPassthrough) else { throw MixError.cannotExport }
+        try? fd.removeItem(at: outputURL)
+        try await joining.export(to: outputURL, as: fileType)
+
+        try? fd.removeItem(at: recordingURL)
+        try? fd.removeItem(at: mixedAudioURL)
+        return outputURL
     }
 }
