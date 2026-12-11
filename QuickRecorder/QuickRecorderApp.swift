@@ -19,7 +19,7 @@ let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
-/// Set when a mode was started from the launcher (or opened in its place at launch), so
+/// Set when a mode was started from the launcher, so
 /// cancelling it (Esc, Cancel) goes back to the launcher instead of closing everything.
 var cancelReturnsToLauncher = false
 let fd = FileManager.default
@@ -250,7 +250,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "recordHDR": false,
                 "preventSleep": true,
                 "copyToClipboard": true,
-                "openToAreaSelection": true,
                 "showRecordingHUD": false,
             ]
         )
@@ -371,14 +370,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             let w1 = NSApp.windows.filter({ !$0.title.contains("Item-0") && !$0.title.isEmpty && $0.isVisible })
             let w2 = w1.filter({ !$0.title.contains(".qma") })
             if (!w1.isEmpty && w2.isEmpty) || w1.isEmpty {
-                // Fork default: act as if Area mode's Record button was pressed. Esc then
-                // brings up the launcher (see ScreenshotWindow.myKeyDownEvent). Needs
-                // screen recording permission, so show the launcher until it's granted.
-                if ud.bool(forKey: "openToAreaSelection") && scPerm {
-                    showAreaSelectorFollowingMouse()
-                    cancelReturnsToLauncher = true
-                    return false
-                }
+                // Area selection has its own shortcut, so opening the app shows the launcher.
                 showLauncher()
             }
         }
@@ -387,6 +379,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     
     func openSettingPanel() {
         NSApp.activate(ignoringOtherApps: true)
+        // Settings remembers where it was; bring it to the display you're working on
+        // before it shows. The first time it's created, SettingsWindowHook does this.
+        if let settings = NSApp.windows.first(where: { $0.identifier?.rawValue.contains("Settings") == true }) {
+            moveToPointerScreen(settings)
+        }
         // The app menu's "Settings…" item (⌘,), found by its shortcut rather than its
         // position, which changes as items are added or removed.
         if let settings = NSApp.mainMenu?.items.first?.submenu?.items.first(where: {
@@ -396,15 +393,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         } else {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
-        // Settings remembers where it was; bring it to the display you're working on.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            guard let screen = SCContext.getScreenWithMouse(),
-                  let settings = NSApp.windows.first(where: { $0.identifier?.rawValue.contains("Settings") == true && $0.isVisible }),
-                  settings.screen != screen else { return }
-            let frame = screen.visibleFrame
-            settings.setFrameOrigin(NSPoint(x: frame.midX - settings.frame.width / 2,
-                                            y: frame.midY - settings.frame.height / 2))
-        }
+    }
+
+    /// Centres a window on the display under the pointer, unless it's already there.
+    func moveToPointerScreen(_ window: NSWindow) {
+        guard let screen = SCContext.getScreenWithMouse(), window.screen != screen else { return }
+        let frame = screen.visibleFrame
+        window.setFrameOrigin(NSPoint(x: frame.midX - window.frame.width / 2,
+                                      y: frame.midY - window.frame.height / 2))
     }
     
     class EscPanel: NSPanel {

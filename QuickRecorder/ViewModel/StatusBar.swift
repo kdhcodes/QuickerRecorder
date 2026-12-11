@@ -31,11 +31,15 @@ func updateStatusBar() {
 /// The menu bar item.
 /// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens the launcher.
 /// - Recording: a red capsule with the elapsed time; a click opens the recording menu.
+///   Pause and Stop buttons sit beside it as items of their own: plain status item
+///   buttons, so they get clicks on macOS 27, unlike views hosted in one.
 final class RecordingStatusItem: NSObject, NSMenuDelegate {
     static let shared = RecordingStatusItem()
 
     private let menu = NSMenu()
     private var timer: Timer?
+    private var pauseItem: NSStatusItem?
+    private var stopItem: NSStatusItem?
 
     override init() {
         super.init()
@@ -51,6 +55,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             timer = nil
             statusBarItem.menu = nil
             controlPanel.orderOut(nil)
+            removeButtons()
             guard ud.bool(forKey: "showMenubar") else {
                 statusBarItem.isVisible = false
                 return
@@ -69,6 +74,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             button.toolTip = nil
             statusBarItem.menu = menu
             statusBarItem.isVisible = true
+            addButtons()
             // The item has only just been shown, so macOS may not report it visible yet;
             // don't treat it as hidden (and flash the on-screen controls) meanwhile.
             if timer == nil { hudGraceUntil = Date.now.addingTimeInterval(1.5) }
@@ -87,6 +93,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         guard SCContext.streamType != nil, let button = statusBarItem.button else { return }
         let length = SCContext.getRecordingLength()
         button.image = Self.capsuleImage(time: length, paused: SCContext.isPaused)
+        updatePauseButton()
         button.setAccessibilityLabel(String(format: (SCContext.isPaused ? "Recording paused, %@" : "Recording, %@").local, length))
 
         if SCContext.autoStop != 0, let start = SCContext.startTime,
@@ -117,6 +124,50 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             return true
         }
         image.isTemplate = false
+        return image
+    }
+
+    // MARK: Pause and Stop buttons
+
+    /// New status items go to the left of existing ones, so this makes
+    /// [Pause] [Stop] [● 00:12].
+    private func addButtons() {
+        if stopItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.image = Self.symbol("stop.fill")
+            item.button?.target = self
+            item.button?.action = #selector(stopFromMenu)
+            item.button?.setAccessibilityLabel("Stop recording".local)
+            item.button?.toolTip = "Stop recording".local
+            stopItem = item
+        }
+        if pauseItem == nil && SCContext.streamType != .idevice {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+            item.button?.target = self
+            item.button?.action = #selector(togglePause)
+            pauseItem = item
+            updatePauseButton()
+        }
+    }
+
+    private func removeButtons() {
+        for item in [pauseItem, stopItem].compactMap({ $0 }) { NSStatusBar.system.removeStatusItem(item) }
+        pauseItem = nil
+        stopItem = nil
+    }
+
+    private func updatePauseButton() {
+        guard let button = pauseItem?.button else { return }
+        let paused = SCContext.isPaused
+        button.image = Self.symbol(paused ? "play.fill" : "pause.fill")
+        button.setAccessibilityLabel((paused ? "Resume recording" : "Pause recording").local)
+        button.toolTip = (paused ? "Resume recording" : "Pause recording").local
+    }
+
+    private static func symbol(_ name: String) -> NSImage? {
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
+        image?.isTemplate = true
         return image
     }
 

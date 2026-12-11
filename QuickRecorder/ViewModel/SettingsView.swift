@@ -55,7 +55,7 @@ enum SettingsSection: String, CaseIterable, Identifiable {
     /// Words the sidebar search matches, besides the title.
     var keywords: [String] {
         switch self {
-        case .general: return ["login", "startup", "dock", "menu bar", "folder", "save", "clipboard", "copy", "open", "area", "launcher"]
+        case .general: return ["login", "startup", "dock", "menu bar", "folder", "save", "clipboard", "copy"]
         case .recording: return ["frame rate", "fps", "resolution", "retina", "mouse", "pointer", "cursor", "highlight", "desktop", "icons", "trim", "awake", "sleep", "countdown", "controls", "hud", "menu bar", "control center", "presenter", "exclude", "microphone", "mic"]
         case .video: return ["format", "mp4", "mov", "encoder", "h.264", "hevc", "h.265", "quality", "hdr", "alpha", "transparent", "background", "colour", "color"]
         case .audio: return ["format", "mp3", "aac", "alac", "flac", "opus", "quality", "echo", "aec", "ducking"]
@@ -115,9 +115,10 @@ struct SettingsView: View {
     }
 }
 
-/// Esc closes the Settings window, unless a text field, the search field or a shortcut
-/// recorder is being edited (the field editor is first responder then), where Esc keeps
-/// its usual meaning. A shortcut recorder that's recording consumes Esc itself.
+/// Esc closes the Settings window and shows the launcher, unless a text field, the
+/// search field or a shortcut recorder is being edited (the field editor is first
+/// responder then), where Esc keeps its usual meaning. A shortcut recorder that's
+/// recording consumes Esc itself.
 private struct SettingsWindowHook: NSViewRepresentable {
     final class HookView: NSView {
         private var monitor: Any?
@@ -126,7 +127,17 @@ private struct SettingsWindowHook: NSViewRepresentable {
             super.viewDidMoveToWindow()
             if let monitor { NSEvent.removeMonitor(monitor) }
             monitor = nil
-            guard window != nil else { return }
+            guard let window else { return }
+            // First time Settings opens: it's not on screen yet, and may be restored to
+            // where it last was. Keep it invisible until it's been moved to the
+            // pointer's display, so it doesn't flash up on the other one.
+            if !window.isVisible {
+                window.alphaValue = 0
+                DispatchQueue.main.async {
+                    AppDelegate.shared.moveToPointerScreen(window)
+                    window.alphaValue = 1
+                }
+            }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let window = self?.window, event.window === window,
                       event.keyCode == 53, // Esc
@@ -136,6 +147,8 @@ private struct SettingsWindowHook: NSViewRepresentable {
                       !(window.firstResponder is KeyboardShortcuts.RecorderCocoa)
                 else { return event }
                 window.performClose(nil)
+                // Like Esc everywhere else in the app: back to the launcher.
+                if SCContext.streamType == nil { AppDelegate.shared.showLauncher() }
                 return nil
             }
         }
@@ -154,7 +167,6 @@ private struct SettingsWindowHook: NSViewRepresentable {
 struct GeneralSettings: View {
     @AppStorage("showOnDock")          private var showOnDock = true
     @AppStorage("showMenubar")         private var showMenubar = false
-    @AppStorage("openToAreaSelection") private var openToAreaSelection = true
     @AppStorage("copyToClipboard")     private var copyToClipboard = true
     @AppStorage("saveDirectory")       private var saveDirectory: String?
 
@@ -185,12 +197,6 @@ struct GeneralSettings: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-            }
-            Section("Opening") {
-                Toggle("Start in Screen Area selection when opened", isOn: $openToAreaSelection)
-                Text("Esc in area selection shows the launcher, to pick another mode.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
             }
             Section("Saving") {
                 LabeledContent("Output folder") {

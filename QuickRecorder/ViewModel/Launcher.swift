@@ -380,6 +380,35 @@ struct MicrophonePicker: View {
     }
 }
 
+/// The camera overlay's camera, for the area selector's toolbar. With none chosen yet,
+/// the first camera is the one used (see openChosenCamera), so it shows as chosen.
+struct CameraPicker: View {
+    @AppStorage("cameraDevice") private var cameraDevice = ""
+    @State private var cameras = SCContext.getCameras()
+
+    var body: some View {
+        if cameras.isEmpty {
+            Text("No cameras found")
+        } else {
+            Picker("Camera", selection: Binding(
+                get: { cameras.first(where: { $0.localizedName == cameraDevice })?.localizedName ?? cameras[0].localizedName },
+                set: { name in
+                    cameraDevice = name
+                    // Switch the preview to the newly chosen camera.
+                    if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
+                        AppDelegate.shared.closeCameraOverlay()
+                        AppDelegate.shared.updateCameraPreview()
+                    }
+                })) {
+                ForEach(cameras, id: \.uniqueID) { camera in
+                    Text(camera.localizedName).tag(camera.localizedName)
+                }
+            }
+            .pickerStyle(.inline)
+        }
+    }
+}
+
 /// Shared padding and hover highlight for rows in the More menu.
 private struct MenuRowStyle: ViewModifier {
     @State private var hovering = false

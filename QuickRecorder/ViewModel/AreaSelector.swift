@@ -10,6 +10,10 @@
 
 import SwiftUI
 import ScreenCaptureKit
+import os
+
+/// TEMPORARY: see ScreenshotWindow.makeFirstResponder.
+let focusLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "focus")
 import Quartz
 
 let areaSelectorTitle = "Area Selector".local
@@ -85,21 +89,14 @@ struct AreaToolbar: View {
                 HStack(spacing: 0) {
                     toggleButton("mic", label: "Microphone", isOn: $recordMic)
                         .onChange(of: recordMic) { _, _ in Task { await SCContext.performMicCheck() } }
-                    Menu {
-                        MicrophonePicker()
-                    } label: {
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
-                    }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .frame(width: 16, height: 36)
-                    .accessibilityLabel("Choose microphone".local)
-                    .help("Choose microphone".local)
+                    deviceMenu("Choose microphone") { MicrophonePicker() }
                 }
                 toggleButton("speaker.wave.2", label: "System audio", isOn: $recordWinSound)
-                toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
-                    .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
+                HStack(spacing: 0) {
+                    toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
+                        .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
+                    deviceMenu("Choose camera") { CameraPicker() }
+                }
                 timerMenu
                 Button { model.overlay?.switchToWindowPicking() } label: { Image(systemName: "macwindow") }
                     .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
@@ -118,7 +115,7 @@ struct AreaToolbar: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)
-            .frame(width: 680, height: 60)
+            .frame(width: 720, height: 60)
             .glassCapsule()
         }
         .padding(12) // room for the glass shadow
@@ -148,7 +145,7 @@ struct AreaToolbar: View {
 
     private func sizeField(_ label: String, value: Int, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 6) {
-            Text(label).foregroundStyle(.secondary)
+            Text(label).foregroundStyle(.secondary).fixedSize()
             TextField(label, value: Binding(get: { value }, set: set), format: .number.grouping(.never))
                 .textFieldStyle(.plain)
                 .labelsHidden()
@@ -158,10 +155,24 @@ struct AreaToolbar: View {
         }
         .padding(.horizontal, 12)
         .frame(height: 36)
+        .fixedSize()
         .background(Capsule().fill(Color.primary.opacity(0.08)))
         .disabled(!hasSelection)
         .opacity(hasSelection ? 1 : 0.5)
         .accessibilityLabel(label == "W" ? "Width".local : "Height".local)
+    }
+
+    /// The small chevron beside the mic and camera buttons that picks the device.
+    private func deviceMenu(_ label: String, @ViewBuilder content: () -> some View) -> some View {
+        Menu(content: content) {
+            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .frame(width: 16, height: 36)
+        .accessibilityLabel(label.local)
+        .help(label.local)
     }
 
     private func toggleButton(_ symbol: String, label: String, isOn: Binding<Bool>) -> some View {
@@ -500,9 +511,12 @@ class ScreenshotOverlayView: NSView {
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
+        let location = convert(event.locationInWindow, from: nil)
+        // A click the toolbar didn't use (between its controls) is passed up to here; it
+        // mustn't start a box or take the keyboard from a W / H field being edited.
+        if isActive, !toolbarHost.isHidden, toolbarHost.frame.contains(location) { return }
         // A click on another display moves the selector there.
         if !isActive { (window as? ScreenshotWindow)?.activate() }
-        let location = convert(event.locationInWindow, from: nil)
         initialLocation = location
         lastMouseLocation = location
         rectAtMouseDown = selectionRect
@@ -734,6 +748,19 @@ class ScreenshotWindow: NSPanel {
     // Borderless panels can't become key by default, so Esc never reached the app. As a
     // non-activating panel it takes the keyboard without activating the app.
     override var canBecomeKey: Bool { true }
+
+    // TEMPORARY (W/H fields losing focus): logs who takes the keyboard, with the caller.
+    // Read with: /usr/bin/log show --last 5m --predicate 'subsystem == "codes.kdh.QuickerRecorder" && category == "focus"'
+    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
+        let done = super.makeFirstResponder(responder)
+        focusLog.notice("makeFirstResponder \(String(describing: responder.map { type(of: $0) }), privacy: .public) ok=\(done) active=\(NSApp.isActive)\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
+        return done
+    }
+
+    override func resignKey() {
+        super.resignKey()
+        focusLog.notice("resignKey; key window now \(NSApp.keyWindow?.title ?? "none", privacy: .public) active=\(NSApp.isActive)\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
+    }
 
     /// Makes this display's overlay the one with the selection and toolbar.
     func activate() {

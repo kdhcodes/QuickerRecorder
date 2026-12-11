@@ -31,9 +31,11 @@ struct BundleSelector: View {
                         Text(app.name)
                         Spacer()
                         Button {
-                            withAnimation { bundles.removeAll { $0 == app } }
+                            bundles.removeAll { $0 == app }
                         } label: {
-                            Image(systemName: "minus")
+                            Image(systemName: "minus.circle.fill")
+                                .symbolRenderingMode(.palette)
+                                .foregroundStyle(.white, Color(nsColor: .systemRed))
                                 .frame(width: 16, height: 16)
                                 .contentShape(Rectangle())
                         }
@@ -72,7 +74,7 @@ struct BundleSelector: View {
                     // displayName keeps upstream's format (the bundle's file name, "Name.app").
                     let app = AppInfo(bundleID: appID, displayName: bundle.fileName)
                     if !bundles.contains(where: { $0.bundleID == appID }) {
-                        withAnimation { bundles.append(app) }
+                        bundles.append(app)
                     }
                 }
             case .failure(let error):
