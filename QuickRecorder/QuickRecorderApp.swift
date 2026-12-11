@@ -21,8 +21,6 @@ let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 var scPerm = false
 /// Set when the area selector was opened in place of the launcher, so Esc returns to it.
 var escapeAreaSelectorToLauncher = false
-/// Makes the next open show the launcher instead of jumping to area selection.
-var showLauncherNextOpen = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -40,7 +38,7 @@ let screenMagnifier = NSWindow(contentRect: NSRect(x: -402, y: -402, width: 402,
 let camWindow = NSPanel(contentRect: NSRect(x: 200, y: 200, width: 200, height: 200), styleMask: [.fullSizeContentView, .resizable, .nonactivatingPanel], backing: .buffered, defer: false)
 let deviceWindow = NSWindow(contentRect: NSRect(x: 200, y: 200, width: 200, height: 200), styleMask: [.fullSizeContentView, .resizable], backing: .buffered, defer: false)
 let controlPanel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-let countdownPanel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+let countdownPanel = NNSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
 
 @main
 struct QuickRecorderApp: App {
@@ -160,6 +158,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     }
     
     func registerGlobalMouseMonitor() {
+        if let existing = mouseMonitor { NSEvent.removeMonitor(existing) }
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel, .mouseMoved, .rightMouseUp, .rightMouseDown, .rightMouseDragged, .leftMouseUp,  .leftMouseDown, .leftMouseDragged, .otherMouseUp, .otherMouseDown, .otherMouseDragged]) { event in
             self.mousePointerReLocation(event: event)
             self.screenMagnifierReLocation(event: event)
@@ -340,7 +339,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 // Fork default: act as if Area mode's Record button was pressed. Esc then
                 // brings up the launcher (see ScreenshotWindow.myKeyDownEvent). Needs
                 // screen recording permission, so show the launcher until it's granted.
-                if ud.bool(forKey: "openToAreaSelection") && scPerm && !showLauncherNextOpen {
+                if ud.bool(forKey: "openToAreaSelection") && scPerm {
                     SCContext.updateAvailableContent {
                         DispatchQueue.main.async {
                             self.showAreaSelectorFollowingMouse()
@@ -349,7 +348,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                     }
                     return false
                 }
-                showLauncherNextOpen = false
                 showLauncher()
             }
         }
@@ -358,12 +356,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     
     func openSettingPanel() {
         NSApp.activate(ignoringOtherApps: true)
-        if #available(macOS 14, *) {
-            NSApp.mainMenu?.items.first?.submenu?.item(at: 3)?.performAction()
-        } else if #available(macOS 13, *) {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        // The app menu's "Settings…" item (⌘,), found by its shortcut rather than its
+        // position, which changes as items are added or removed.
+        if let settings = NSApp.mainMenu?.items.first?.submenu?.items.first(where: {
+            $0.keyEquivalent == "," && $0.keyEquivalentModifierMask == .command
+        }) {
+            settings.performAction()
         } else {
-            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
         }
     }
     
@@ -384,6 +384,12 @@ func closeMainWindow() {
 }
 
 func closeAllWindow(except: String = "") {
+    // The area selector's key and click monitors live outside its windows; closing the
+    // windows alone would leave them running (and a click could reopen the overlay).
+    if except != areaSelectorTitle,
+       NSApp.windows.contains(where: { $0.title == areaSelectorTitle && $0.isVisible }) {
+        AppDelegate.shared.closeAreaSelector()
+    }
     // The camera overlay is left alone: it's previewed before recording and carries on
     // into it (see AppDelegate.updateCameraPreview); recording's stop closes it.
     for w in NSApp.windows.filter({

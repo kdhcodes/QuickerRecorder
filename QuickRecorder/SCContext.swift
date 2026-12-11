@@ -336,6 +336,9 @@ class SCContext {
     }
     
     static func stopRecording() {
+        // Already stopped (e.g. the Stop hotkey or "Stop after" fired while the Discard
+        // alert was open): finishing the writer a second time crashes.
+        guard streamType != nil else { return }
         if ud.bool(forKey: "preventSleep") { SleepPreventer.shared.allowSleep() }
         autoStop = 0
         lastPTS = nil
@@ -445,6 +448,7 @@ class SCContext {
         }
         
         isPaused = false
+        DispatchQueue.main.async { PopoverState.shared.isPaused = false }
         hideMousePointer = false
         window = nil
         screen = nil
@@ -490,12 +494,13 @@ class SCContext {
     /// Puts a file on the clipboard the way Finder's ⌘C does, so pasting it into a
     /// chat app attaches the file rather than its path.
     static func copyFileToClipboard(_ url: URL) {
-        DispatchQueue.main.async {
+        let copy = {
             guard fd.fileExists(atPath: url.path) else { return }
             let pasteboard = NSPasteboard.general
             pasteboard.clearContents()
             pasteboard.writeObjects([url as NSURL])
         }
+        if Thread.isMainThread { copy() } else { DispatchQueue.main.async(execute: copy) }
     }
 
     /// Copies a finished recording to the clipboard if "copyToClipboard" is on.

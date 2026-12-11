@@ -56,6 +56,8 @@ struct iDevicePopoverView: View {
                     Button(action: {
                         closePopover()
                         closeAllWindow()
+                        // The camera preview shares SCContext.captureSession with this.
+                        AppDelegate.shared.closeCameraOverlay()
                         DispatchQueue.global().async {
                             AVOutputClass.shared.startRecording(with: devices[index], mute: mute, preset: preset)
                         }

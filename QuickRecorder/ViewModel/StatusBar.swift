@@ -264,12 +264,14 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         let discardButton = alert.addButton(withTitle: "Discard".local)
         discardButton.hasDestructiveAction = true
         alert.addButton(withTitle: "Keep Recording".local)
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        // The recording may have stopped while the alert was open.
+        guard alert.runModal() == .alertFirstButtonReturn, SCContext.streamType != nil else { return }
         SCContext.discardRecording = true
         stop()
     }
 
     func stop() {
+        guard SCContext.streamType != nil else { return }
         if SCContext.streamType == .idevice {
             AVOutputClass.shared.stopRecording()
         } else {

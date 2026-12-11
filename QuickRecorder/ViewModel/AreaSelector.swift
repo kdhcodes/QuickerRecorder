@@ -258,7 +258,7 @@ class ScreenshotOverlayView: NSView {
     /// Boxes drawn on each display (by screen name) since the selector opened, so
     /// clicking over to another display and back restores the box drawn there.
     /// Cleared each time the selector opens, which then starts with no box.
-    static var sessionAreas = [String: NSRect]()
+    static var sessionAreas = [CGDirectDisplayID: NSRect]()
 
     let model = AreaSelectionModel()
     private var toolbarHost: NSHostingView<AreaToolbar>!
@@ -331,7 +331,7 @@ class ScreenshotOverlayView: NSView {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else { return }
-        if let name = window?.screen?.localizedName, let area = Self.sessionAreas[name], bounds.contains(area) {
+        if let id = window?.screen?.displayID, let area = Self.sessionAreas[id], bounds.contains(area) {
             selectionRect = area
         } else {
             // No preset box: the screen dims and you drag to draw one straight away.
@@ -560,7 +560,7 @@ class ScreenshotOverlayView: NSView {
     private func rememberSelection() {
         SCContext.screenArea = selectionRect
         // Remember it for this display, so switching away and back restores it.
-        if let rect = selectionRect, let name = window?.screen?.localizedName { Self.sessionAreas[name] = rect }
+        if let rect = selectionRect, let id = window?.screen?.displayID { Self.sessionAreas[id] = rect }
     }
 
     // MARK: Toolbar actions
@@ -607,8 +607,7 @@ class ScreenshotOverlayView: NSView {
         // Opened in place of the launcher, or from it: go back to it to choose another mode.
         if escapeAreaSelectorToLauncher {
             escapeAreaSelectorToLauncher = false
-            showLauncherNextOpen = true
-            _ = AppDelegate.shared.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+            AppDelegate.shared.showLauncher()
         }
     }
 

@@ -22,6 +22,7 @@ struct HighlightMask: View {
     let title: String
     let windowID: Int
     @State private var failed = false
+    @State private var started = false
 
     var body: some View {
         ZStack {
@@ -39,12 +40,14 @@ struct HighlightMask: View {
         }
         .help("\(app) – \(title)")
         .onPressGesture {
+            guard !started else { return }
             guard let window = WindowHighlighter.shared.getSCWindowWithID(UInt32(windowID)),
                   let display = SCContext.getSCDisplayWithMouse() else {
                 failed = true
                 withAnimation(.easeInOut(duration: 0.6)) { failed = false }
                 return
             }
+            started = true
             WindowHighlighter.shared.stopMouseMonitor()
             closeAllWindow()
             AppDelegate.shared.createCountdownPanel(screen: display) {
@@ -59,6 +62,8 @@ class WindowHighlighter {
     static let shared = WindowHighlighter()
     var mouseMonitor: Any?
     var mouseMonitorL: Any?
+    /// Esc while picking a window, wherever the pointer is.
+    private var escMonitor: Any?
     var targetWindowID: Int?
     var mask: EscPanel?
 
@@ -67,6 +72,15 @@ class WindowHighlighter {
     /// that snapped the area selection to a window ("Window Area"), now removed.
     func registerMouseMonitor(mode: Int = 1) {
         closeAllWindow()
+        NSApp.activate(ignoringOtherApps: true)
+        if escMonitor == nil {
+            escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                guard event.keyCode == 53 else { return event }
+                self?.mask?.close()
+                self?.stopMouseMonitor()
+                return nil
+            }
+        }
 
         for screen in NSScreen.screens {
             let cover = EscPanel(contentRect: screen.frame, styleMask: [.nonactivatingPanel, .fullSizeContentView], backing: .buffered, defer: false)
@@ -93,6 +107,10 @@ class WindowHighlighter {
     }
         
     func stopMouseMonitor() {
+        if let monitor = escMonitor {
+            NSEvent.removeMonitor(monitor)
+            escMonitor = nil
+        }
         DispatchQueue.main.async {
             for w in NSApp.windows.filter({ $0.title == "Screen Cover" }) { w.close() }
         }
