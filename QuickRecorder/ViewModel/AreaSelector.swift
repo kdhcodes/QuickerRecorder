@@ -62,6 +62,9 @@ final class AreaSelectionModel: ObservableObject {
     /// The iPhone/iPad device list, a popover on the More button.
     @Published var showDevices = false
     @Published var hasPermission = scPerm
+    /// Where each menu's button is, in the toolbar view's coordinates (top-left origin).
+    /// Lets a click on one menu's button while another menu is open open it instead.
+    var menuButtonFrames: [ToolbarMenu: CGRect] = [:]
     /// Whether the permission line is part of the toolbar: only when it opened without
     /// access. (The toolbar is measured once, and the line's space takes clicks.)
     let showsPermissionLine = !scPerm
@@ -69,6 +72,24 @@ final class AreaSelectionModel: ObservableObject {
 }
 
 // MARK: - Toolbar
+
+/// The toolbar's menus. All are AppKit menus opened by ScreenshotOverlayView.openMenu,
+/// so they open upward and clicking another one's button switches straight to it.
+enum ToolbarMenu {
+    case aspect, microphone, camera, timer, more
+}
+
+extension View {
+    /// Records the button's frame for ToolbarMenu switching.
+    func menuButtonFrame(_ menu: ToolbarMenu, in model: AreaSelectionModel) -> some View {
+        background(GeometryReader { proxy in
+            let frame = proxy.frame(in: .named("toolbar"))
+            Color.clear
+                .onAppear { model.menuButtonFrames[menu] = frame }
+                .onChange(of: frame) { _, frame in model.menuButtonFrames[menu] = frame }
+        })
+    }
+}
 
 struct AreaToolbar: View {
     @ObservedObject var model: AreaSelectionModel
@@ -96,13 +117,13 @@ struct AreaToolbar: View {
                 HStack(spacing: 0) {
                     toggleButton("mic", label: "Microphone", isOn: $recordMic)
                         .onChange(of: recordMic) { _, _ in Task { await SCContext.performMicCheck() } }
-                    deviceMenu("Choose microphone") { DeviceMenus.microphones() }
+                    deviceMenu("Choose microphone", .microphone)
                 }
                 toggleButton("speaker.wave.2", label: "System audio", isOn: $recordWinSound)
                 HStack(spacing: 0) {
                     toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
                         .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
-                    deviceMenu("Choose camera") { DeviceMenus.cameras() }
+                    deviceMenu("Choose camera", .camera)
                 }
                 timerMenu
 
@@ -114,8 +135,9 @@ struct AreaToolbar: View {
                 modeButton("viewfinder", label: "Record full screen", help: "Record a whole display") {
                     AppDelegate.shared.start(.display)
                 }
-                Button { model.overlay?.showMoreMenu() } label: { Image(systemName: "ellipsis") }
+                Button { model.overlay?.openMenu(.more) } label: { Image(systemName: "ellipsis") }
                     .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
+                    .menuButtonFrame(.more, in: model)
                     .accessibilityLabel("More".local)
                     .help("More modes and options".local)
                     .popover(isPresented: $model.showDevices, arrowEdge: .top) {
@@ -139,6 +161,7 @@ struct AreaToolbar: View {
         }
         .padding(12) // room for the glass shadow
         .fixedSize()
+        .coordinateSpace(.named("toolbar"))
     }
 
     private func modeButton(_ symbol: String, label: String, help: String, action: @escaping () -> Void) -> some View {
@@ -172,24 +195,19 @@ struct AreaToolbar: View {
     }
 
     private var aspectMenu: some View {
-        Menu {
-            ForEach(AreaAspect.allCases) { aspect in
-                Button {
-                    model.overlay?.setAspect(aspect)
-                } label: {
-                    if aspect == model.aspect { Label(aspect.title, systemImage: "checkmark") } else { Text(aspect.title) }
-                }
+        Button { model.overlay?.openMenu(.aspect) } label: {
+            HStack(spacing: 4) {
+                // Wide enough for any ratio, so the toolbar's width never changes.
+                Text(model.aspect.title).monospacedDigit().frame(minWidth: 34)
+                Image(systemName: "chevron.up").font(.system(size: 9, weight: .semibold))
             }
-        } label: {
-            // Wide enough for any ratio, so the toolbar's width never changes.
-            Text(model.aspect.title).monospacedDigit().frame(minWidth: 34)
+            .padding(.horizontal, 12)
+            .frame(height: 36)
+            .contentShape(Capsule())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.visible)
-        .fixedSize()
-        .padding(.horizontal, 12)
-        .frame(height: 36)
+        .buttonStyle(.plain)
         .background(Capsule().fill(Color.primary.opacity(0.08)))
+        .menuButtonFrame(.aspect, in: model)
         .help("Aspect ratio".local)
     }
 
@@ -212,19 +230,16 @@ struct AreaToolbar: View {
         .accessibilityLabel(label == "W" ? "Width".local : "Height".local)
     }
 
-    /// The small chevron beside the mic and camera buttons that picks the device. The
-    /// menu always opens upward from the bar: left to SwiftUI, a short list opened
-    /// downward and, on a second display, jumped to the top of the screen.
-    private func deviceMenu(_ label: String, menu: @escaping () -> NSMenu) -> some View {
-        Button {
-            model.overlay?.popUpAboveToolbar(menu(), atX: NSEvent.mouseLocation.x)
-        } label: {
+    /// The small chevron beside the mic and camera buttons that picks the device.
+    private func deviceMenu(_ label: String, _ menu: ToolbarMenu) -> some View {
+        Button { model.overlay?.openMenu(menu) } label: {
             Image(systemName: "chevron.up")
                 .font(.system(size: 9, weight: .semibold))
                 .frame(width: 16, height: 36)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .menuButtonFrame(menu, in: model)
         .accessibilityLabel(label.local)
         .help(label.local)
     }
@@ -238,23 +253,7 @@ struct AreaToolbar: View {
     }
 
     private var timerMenu: some View {
-        Menu {
-            Picker("Countdown", selection: $countdown) {
-                Text("No countdown").tag(0)
-                if ![0, 3, 5, 10].contains(countdown) { Text("\(countdown) seconds").tag(countdown) }
-                Text("3 seconds").tag(3)
-                Text("5 seconds").tag(5)
-                Text("10 seconds").tag(10)
-            }
-            .pickerStyle(.inline)
-            Picker("Stop after", selection: $model.autoStop) {
-                Text("Don't stop").tag(0)
-                ForEach([1, 5, 10, 15, 30, 60], id: \.self) { minutes in
-                    Text(String(format: "%d min".local, minutes)).tag(minutes)
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
+        Button { model.overlay?.openMenu(.timer) } label: {
             // The countdown is a badge, so the toolbar's width never changes.
             Image(systemName: "timer")
                 .overlay(alignment: .topTrailing) {
@@ -269,12 +268,13 @@ struct AreaToolbar: View {
                             .offset(x: 9, y: -7)
                     }
                 }
+                .frame(width: 36, height: 36)
+                .contentShape(Capsule())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 36, height: 36)
+        .buttonStyle(.plain)
         .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || model.autoStop > 0 ? 0.15 : 0)))
+        .menuButtonFrame(.timer, in: model)
+        .accessibilityLabel("Countdown and stop timer".local)
         .help("Countdown and stop timer".local)
     }
 
@@ -692,8 +692,70 @@ class ScreenshotOverlayView: NSView {
 
     // MARK: Toolbar actions
 
+    /// Opens one of the toolbar's menus above its button. If the click that closes it
+    /// is on another menu's button, that menu opens straight away, as in a menu bar.
+    func openMenu(_ which: ToolbarMenu) {
+        guard let window, let button = model.menuButtonFrames[which] else { return }
+        let menu: NSMenu
+        switch which {
+        case .aspect: menu = aspectMenu()
+        case .microphone: menu = DeviceMenus.microphones()
+        case .camera: menu = DeviceMenus.cameras()
+        case .timer: menu = timerMenu()
+        case .more: menu = moreMenu()
+        }
+        let left = window.convertToScreen(toolbarHost.convert(button, to: nil)).minX
+        popUpAboveToolbar(menu, atX: left - 6)
+        // popUp returns when the menu closes. A click outside closes it without reaching
+        // the toolbar; the button is still held down then (choosing an item releases it).
+        guard NSEvent.pressedMouseButtons & 1 != 0,
+              let next = menuButton(atScreenPoint: NSEvent.mouseLocation), next != which else { return }
+        DispatchQueue.main.async { [weak self] in self?.openMenu(next) }
+    }
+
+    private func menuButton(atScreenPoint point: NSPoint) -> ToolbarMenu? {
+        guard let window, !toolbarHost.isHidden else { return nil }
+        let inToolbar = toolbarHost.convert(window.convertPoint(fromScreen: point), from: nil)
+        return model.menuButtonFrames.first(where: { $0.value.contains(inToolbar) })?.key
+    }
+
+    private func aspectMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for aspect in AreaAspect.allCases {
+            let item = ActionMenuItem(title: aspect.title) { [weak self] in self?.setAspect(aspect) }
+            item.state = aspect == model.aspect ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// Countdown before recording, and "Stop after" for this recording.
+    private func timerMenu() -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        menu.addItem(.sectionHeader(title: "Countdown".local))
+        let countdown = ud.integer(forKey: "countdown")
+        var seconds = [0, 3, 5, 10]
+        if !seconds.contains(countdown) { seconds.append(countdown); seconds.sort() }
+        for n in seconds {
+            let title = n == 0 ? "No countdown".local : String(format: "%d seconds".local, n)
+            let item = ActionMenuItem(title: title) { ud.set(n, forKey: "countdown") }
+            item.state = n == countdown ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.sectionHeader(title: "Stop after".local))
+        for minutes in [0, 1, 5, 10, 15, 30, 60] {
+            let title = minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes)
+            let item = ActionMenuItem(title: title) { [weak self] in self?.model.autoStop = minutes }
+            item.state = minutes == model.autoStop ? .on : .off
+            menu.addItem(item)
+        }
+        return menu
+    }
+
     /// The More menu: the less common modes, two switches, Settings and Quit.
-    func showMoreMenu() {
+    private func moreMenu() -> NSMenu {
         let menu = NSMenu()
         menu.autoenablesItems = false
         let canRecord = model.hasPermission
@@ -733,16 +795,16 @@ class ScreenshotOverlayView: NSView {
         quit.target = NSApp
         quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quit)
-        popUpAboveToolbar(menu, atX: NSEvent.mouseLocation.x)
+        return menu
     }
 
-    /// Opens a menu just above the toolbar's capsule, starting at the pointer.
-    func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) {
+    /// Opens a menu just above the toolbar's capsule, its left edge at screenX.
+    private func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) {
         guard let window else { return }
         // The capsule's top edge: 12pt of padding below it, and it's 60pt tall (the
         // permission line, if any, is above it).
         let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.minY + 12 + 60), to: nil)).y
-        menu.popUp(positioning: nil, at: NSPoint(x: screenX - 14, y: top + menu.size.height + 6), in: nil)
+        menu.popUp(positioning: nil, at: NSPoint(x: screenX, y: top + menu.size.height + 6), in: nil)
     }
 
     func focusOverlay() { window?.makeFirstResponder(self) }
