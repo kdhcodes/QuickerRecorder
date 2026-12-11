@@ -124,8 +124,10 @@ struct SwiftCameraView: View {
                 }
                 ZStack(alignment: .bottomTrailing) {
                     CameraView(type: type)
-                    // The iPhone/iPad preview has a close button. The camera bubble has no
-                    // controls: they'd be recorded along with it.
+                    // The iPhone/iPad preview can be hidden; the recording comes from the
+                    // device, so it carries on, and the menu bar's "Show Device Preview"
+                    // brings the preview back. The camera bubble has no controls: they'd be
+                    // recorded along with it.
                     if type == .idevice {
                         Button {
                             NSApp.closeWindows(.deviceOverlay)
@@ -133,7 +135,8 @@ struct SwiftCameraView: View {
                             ZStack {
                                 Circle().frame(width: 30)
                                     .foregroundStyle(hover ? .blue : .gray)
-                                Image(systemName: "xmark")
+                                Image(systemName: "eye.slash")
+                                    .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(.white)
                             }
                             .opacity(hover ? 0.8 : 0.2)
@@ -141,6 +144,8 @@ struct SwiftCameraView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(10)
+                        .help("Hide preview (still recording)".local)
+                        .accessibilityLabel("Hide preview".local)
                     }
                 }.frame(width: geometry.size.width, height: geometry.size.height)
                 if SCContext.streamType == .window {
