@@ -13,22 +13,10 @@ on:
   workflow_dispatch:
 
 jobs:
-  core:
-    name: Package tests
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Select Xcode
-        uses: maxim-lobanov/setup-xcode@v1
-        with:
-          xcode-version: latest-stable
-
-      - name: swift test
-        run: swift test --package-path Packages/QuickerRecorderCore
-
-  app:
-    name: App builds
+  # One job, so a run needs one macOS runner (they're often short): the package tests
+  # first, then the app build.
+  test:
+    name: Tests and app build
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -47,7 +35,10 @@ jobs:
             exit 1
           fi
 
-      - name: Build (unsigned)
+      - name: Package tests
+        run: swift test --package-path Packages/QuickerRecorderCore
+
+      - name: Build the app (unsigned)
         run: |
           xcodebuild \
             -project QuickRecorder.xcodeproj \
