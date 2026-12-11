@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0DE00000000000000000003 /* QuickerRecorderCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000002 /* QuickerRecorderCore */; };
 		C6C6F3AD946FD0880ABAB7FC /* CapturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E24C70139FE4902316F9993 /* CapturePicker.swift */; };
 		A1C0FFEE0000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* AppIcon.icon */; };
 		27FC90B52E52E8CF9A7F9327 /* CaptureModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F5DCFE07D1F29E9FC3593F /* CaptureModes.swift */; };
@@ -95,6 +96,7 @@
 				18AFF77B2D5F91F800C795A1 /* KeyboardShortcuts in Frameworks */,
 				18F40B492BFB988A00F0AC70 /* SwiftLAME in Frameworks */,
 				185582A62D1D1CC100F0CF47 /* AECAudioStream in Frameworks */,
+				C0DE00000000000000000003 /* QuickerRecorderCore in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -209,6 +211,7 @@
 				184506CD2C69213400AFDA45 /* MatrixColorSelector */,
 				185582A52D1D1CC100F0CF47 /* AECAudioStream */,
 				18AFF77A2D5F91F800C795A1 /* KeyboardShortcuts */,
+				C0DE00000000000000000002 /* QuickerRecorderCore */,
 			);
 			productName = QuickRecorder;
 			productReference = 18D3BDE72BCE5DC1006CFFC0 /* QuickRecorder.app */;
@@ -246,6 +249,7 @@
 				184506CC2C69213400AFDA45 /* XCRemoteSwiftPackageReference "MatrixColorSelector" */,
 				185582A42D1D1CC100F0CF47 /* XCRemoteSwiftPackageReference "AECAudioStream" */,
 				18AFF7792D5F91F800C795A1 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/QuickerRecorderCore" */,
 			);
 			productRefGroup = 18D3BDE82BCE5DC1006CFFC0 /* Products */;
 			projectDirPath = "";
@@ -562,6 +566,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/QuickerRecorderCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/QuickerRecorderCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		184506CC2C69213400AFDA45 /* XCRemoteSwiftPackageReference "MatrixColorSelector" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -598,6 +609,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C0DE00000000000000000002 /* QuickerRecorderCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/QuickerRecorderCore" */;
+			productName = QuickerRecorderCore;
+		};
 		184506CD2C69213400AFDA45 /* MatrixColorSelector */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 184506CC2C69213400AFDA45 /* XCRemoteSwiftPackageReference "MatrixColorSelector" */;

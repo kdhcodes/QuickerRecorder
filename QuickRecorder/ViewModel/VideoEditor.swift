@@ -12,6 +12,7 @@
 
 import SwiftUI
 import AVKit
+import QuickerRecorderCore
 import AVFoundation
 import Combine
 import UniformTypeIdentifiers
@@ -89,7 +90,7 @@ final class TrimModel: ObservableObject {
     @Published var busy: String?
 
     /// Shortest range that can be kept, in seconds.
-    let minimumLength = 0.1
+    let minimumLength = Trim.minimumLength
 
     private var timeObserver: Any?
     private var keyMonitor: Any?
@@ -269,12 +270,12 @@ final class TrimModel: ObservableObject {
     }
 
     func setStart(_ seconds: Double) {
-        keepStart = min(max(seconds, 0), keepEnd - minimumLength)
+        keepStart = Trim.start(seconds, end: keepEnd, minimumLength: minimumLength)
         seek(to: keepStart)
     }
 
     func setEnd(_ seconds: Double) {
-        keepEnd = max(min(seconds, duration), keepStart + minimumLength)
+        keepEnd = Trim.end(seconds, start: keepStart, duration: duration, minimumLength: minimumLength)
         seek(to: keepEnd)
     }
 
@@ -428,9 +429,7 @@ final class TrimModel: ObservableObject {
     }
 
     /// Whether a file of this kind can be trimmed here (AVFoundation can't write MP3).
-    static func canTrim(_ url: URL) -> Bool {
-        ["mp4", "mov", "m4v", "m4a"].contains(url.pathExtension.lowercased())
-    }
+    static func canTrim(_ url: URL) -> Bool { Trim.canTrim(pathExtension: url.pathExtension) }
 
     /// "<name> (trimmed).<ext>" in the temporary recordings folder, replacing an older one.
     private func exportKeptRangeToTemporaryFile() async throws -> URL {
@@ -461,12 +460,7 @@ final class TrimModel: ObservableObject {
     // MARK: Formatting
 
     /// "1:58.2", or "1:58" without tenths.
-    static func format(_ seconds: Double, tenths: Bool = true) -> String {
-        let value = max(0, seconds.isFinite ? seconds : 0)
-        let minutes = Int(value) / 60
-        let rest = value - Double(minutes * 60)
-        return tenths ? String(format: "%d:%04.1f", minutes, rest) : String(format: "%d:%02d", minutes, Int(rest))
-    }
+    static func format(_ seconds: Double, tenths: Bool = true) -> String { Trim.format(seconds, tenths: tenths) }
 }
 
 // MARK: - Views
@@ -727,12 +721,15 @@ struct TrimTimeline: View {
     /// Position in the timeline of a time: from the left handle's inner edge (the
     /// strip's start) to the right handle's.
     private func x(for seconds: Double, inner: CGFloat) -> CGFloat {
-        guard model.duration > 0 else { return handleWidth }
-        return handleWidth + CGFloat(seconds / model.duration) * inner
+        layout(inner).x(for: seconds)
     }
 
     private func time(for x: CGFloat, inner: CGFloat) -> Double {
-        Double(min(max(x - handleWidth, 0), inner) / inner) * model.duration
+        layout(inner).time(at: x)
+    }
+
+    private func layout(_ inner: CGFloat) -> TrimTimelineLayout {
+        TrimTimelineLayout(width: inner + handleWidth * 2, handleWidth: handleWidth, duration: model.duration)
     }
 }
 

@@ -12,6 +12,7 @@ import SwiftUI
 import ScreenCaptureKit
 import AVFoundation
 import Quartz
+import QuickerRecorderCore
 
 let areaSelectorTitle = "Area Selector".local
 
@@ -33,22 +34,8 @@ struct DashWindow: View {
 
 // MARK: - Model
 
-/// Aspect ratios offered by the toolbar's pop-up. Remembered in `areaAspect`.
-enum AreaAspect: String, CaseIterable, Identifiable {
-    case free, wide = "16:9", standard = "4:3", square = "1:1", portrait = "9:16"
-
-    var id: String { rawValue }
+extension AreaAspect {
     var title: String { self == .free ? "Free".local : rawValue }
-    /// Width divided by height, or nil for no constraint.
-    var ratio: CGFloat? {
-        switch self {
-        case .free: return nil
-        case .wide: return 16.0 / 9.0
-        case .standard: return 4.0 / 3.0
-        case .square: return 1
-        case .portrait: return 9.0 / 16.0
-        }
-    }
 }
 
 /// State shared by one display's overlay and its toolbar.
@@ -355,8 +342,6 @@ class ScreenshotOverlayView: NSView {
     var lastMouseLocation: NSPoint?
     /// Selection at mouse down, restored if the gesture leaves an unusably small one.
     var rectAtMouseDown: NSRect?
-    /// Smallest area that can be recorded, in points.
-    let minimumSelection: CGFloat = 10
     /// Space is held: dragging moves the selection instead of resizing or drawing.
     var spaceDown = false
 
@@ -536,37 +521,13 @@ class ScreenshotOverlayView: NSView {
     /// corner (corners win), so the box is easy to resize without hunting for the dots.
     func handleForPoint(_ point: NSPoint) -> ResizeHandle {
         guard isActive, let rect = selectionRect else { return .none }
-        let edge: CGFloat = 8, corner: CGFloat = 16
-        let dLeft = abs(point.x - rect.minX), dRight = abs(point.x - rect.maxX)
-        let dBottom = abs(point.y - rect.minY), dTop = abs(point.y - rect.maxY)
-        let alongX = point.x >= rect.minX - edge && point.x <= rect.maxX + edge
-        let alongY = point.y >= rect.minY - edge && point.y <= rect.maxY + edge
-        if dLeft <= corner && dTop <= corner { return .topLeft }
-        if dRight <= corner && dTop <= corner { return .topRight }
-        if dLeft <= corner && dBottom <= corner { return .bottomLeft }
-        if dRight <= corner && dBottom <= corner { return .bottomRight }
-        if dTop <= edge && alongX { return .top }
-        if dBottom <= edge && alongX { return .bottom }
-        if dLeft <= edge && alongY { return .left }
-        if dRight <= edge && alongY { return .right }
-        return .none
+        return AreaGeometry.handle(at: point, in: rect)
     }
 
     /// Origin of the handle's dot, centred on the corner or edge midpoint.
     func controlPointForHandle(_ handle: ResizeHandle, inRect rect: NSRect) -> NSPoint? {
+        guard let center = AreaGeometry.center(of: handle, in: rect) else { return nil }
         let half = controlPointSize / 2
-        let center: NSPoint
-        switch handle {
-        case .topLeft: center = NSPoint(x: rect.minX, y: rect.maxY)
-        case .top: center = NSPoint(x: rect.midX, y: rect.maxY)
-        case .topRight: center = NSPoint(x: rect.maxX, y: rect.maxY)
-        case .right: center = NSPoint(x: rect.maxX, y: rect.midY)
-        case .bottomRight: center = NSPoint(x: rect.maxX, y: rect.minY)
-        case .bottom: center = NSPoint(x: rect.midX, y: rect.minY)
-        case .bottomLeft: center = NSPoint(x: rect.minX, y: rect.minY)
-        case .left: center = NSPoint(x: rect.minX, y: rect.midY)
-        case .none: return nil
-        }
         return NSPoint(x: center.x - half, y: center.y - half)
     }
 
@@ -596,57 +557,18 @@ class ScreenshotOverlayView: NSView {
         let lastLocation = lastMouseLocation ?? currentLocation
         let ratio = model.aspect.ratio
 
-        if (dragIng || spaceDown), var rect = selectionRect {
+        if (dragIng || spaceDown), let rect = selectionRect {
             // Move: by the pointer's movement since the last event, kept on screen.
-            rect.origin.x = min(max(0, rect.origin.x + currentLocation.x - lastLocation.x), bounds.width - rect.width)
-            rect.origin.y = min(max(0, rect.origin.y + currentLocation.y - lastLocation.y), bounds.height - rect.height)
-            selectionRect = rect
-        } else if activeHandle != .none, var newRect = selectionRect {
-            let deltaX = currentLocation.x - lastLocation.x
-            let deltaY = currentLocation.y - lastLocation.y
-            let minSide: CGFloat = 20
-            switch activeHandle {
-            case .topLeft:
-                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
-                newRect.size.width = max(minSide, newRect.size.width - deltaX)
-                newRect.size.height = max(minSide, newRect.size.height + deltaY)
-            case .top:
-                newRect.size.height = max(minSide, newRect.size.height + deltaY)
-            case .topRight:
-                newRect.size.width = max(minSide, newRect.size.width + deltaX)
-                newRect.size.height = max(minSide, newRect.size.height + deltaY)
-            case .right:
-                newRect.size.width = max(minSide, newRect.size.width + deltaX)
-            case .bottomRight:
-                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
-                newRect.size.width = max(minSide, newRect.size.width + deltaX)
-                newRect.size.height = max(minSide, newRect.size.height - deltaY)
-            case .bottom:
-                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
-                newRect.size.height = max(minSide, newRect.size.height - deltaY)
-            case .bottomLeft:
-                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
-                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
-                newRect.size.width = max(minSide, newRect.size.width - deltaX)
-                newRect.size.height = max(minSide, newRect.size.height - deltaY)
-            case .left:
-                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
-                newRect.size.width = max(minSide, newRect.size.width - deltaX)
-            case .none:
-                break
-            }
-            if let ratio { newRect = constrain(newRect, ratio: ratio, handle: activeHandle) }
-            selectionRect = newRect.intersection(bounds)
+            selectionRect = AreaGeometry.moved(rect, dx: currentLocation.x - lastLocation.x,
+                                               dy: currentLocation.y - lastLocation.y, within: bounds)
+        } else if activeHandle != .none, let rect = selectionRect {
+            selectionRect = AreaGeometry.resized(rect, handle: activeHandle,
+                                                 dx: currentLocation.x - lastLocation.x,
+                                                 dy: currentLocation.y - lastLocation.y,
+                                                 ratio: ratio, within: bounds)
         } else {
             // Draw a new box from the mouse-down point.
-            var width = abs(currentLocation.x - initialLocation.x)
-            var height = abs(currentLocation.y - initialLocation.y)
-            if let ratio {
-                if width / max(height, 1) > ratio { width = height * ratio } else { height = width / ratio }
-            }
-            let x = currentLocation.x >= initialLocation.x ? initialLocation.x : initialLocation.x - width
-            let y = currentLocation.y >= initialLocation.y ? initialLocation.y : initialLocation.y - height
-            selectionRect = NSRect(x: x, y: y, width: width, height: height).intersection(bounds)
+            selectionRect = AreaGeometry.drawn(from: initialLocation, to: currentLocation, ratio: ratio, within: bounds)
         }
         lastMouseLocation = currentLocation
     }
@@ -657,33 +579,12 @@ class ScreenshotOverlayView: NSView {
         dragIng = false
         // A click outside the box (or a tiny drag) starts a new, near-empty selection.
         // Keep the previous one instead; a zero-width area crashes the recorder.
-        if let rect = selectionRect, rect.width < minimumSelection || rect.height < minimumSelection {
+        if let rect = selectionRect, !AreaGeometry.isUsable(rect) {
             selectionRect = rectAtMouseDown // nil if there was no box yet
         }
         rectAtMouseDown = nil
         rememberSelection()
         updateCursor(at: convert(event.locationInWindow, from: nil))
-    }
-
-    /// Applies an aspect ratio after a handle drag, keeping the edge opposite the handle.
-    private func constrain(_ rect: NSRect, ratio: CGFloat, handle: ResizeHandle) -> NSRect {
-        var r = rect
-        switch handle {
-        case .top, .bottom:
-            // Height leads; width follows, centred.
-            let width = r.height * ratio
-            r.origin.x = r.midX - width / 2
-            r.size.width = width
-        case .bottomLeft, .bottomRight:
-            // Bottom corners: keep the top edge.
-            let height = r.width / ratio
-            r.origin.y = r.maxY - height
-            r.size.height = height
-        default:
-            // Top handles and left/right: keep the bottom edge.
-            r.size.height = r.width / ratio
-        }
-        return r
     }
 
     private func rememberSelection() {
@@ -825,42 +726,16 @@ class ScreenshotOverlayView: NSView {
     /// top-left corner where it is. With no box yet, draws one in the middle of the
     /// display, its other side from the aspect ratio (16:9 when it's free).
     func setSize(width: CGFloat?, height: CGFloat?) {
-        guard var rect = selectionRect else {
-            let ratio = model.aspect.ratio ?? 16 / 9
-            let w = min(max(width ?? (height ?? 0) * ratio, minimumSelection), bounds.width)
-            let h = min(max(height ?? w / ratio, minimumSelection), bounds.height)
-            selectionRect = NSRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2, width: w, height: h)
-            rememberSelection()
-            return
-        }
-        let top = rect.maxY
-        var w = width ?? rect.width
-        var h = height ?? rect.height
-        if let ratio = model.aspect.ratio {
-            if width != nil { h = w / ratio } else { w = h * ratio }
-        }
-        w = min(max(w, minimumSelection), bounds.width)
-        h = min(max(h, minimumSelection), bounds.height)
-        rect.size = CGSize(width: w, height: h)
-        rect.origin.y = top - h
-        rect.origin.x = min(rect.origin.x, bounds.width - w)
-        rect.origin.y = min(max(rect.origin.y, 0), bounds.height - h)
-        selectionRect = rect
+        selectionRect = AreaGeometry.sized(selectionRect, width: width, height: height,
+                                           ratio: model.aspect.ratio, within: bounds)
         rememberSelection()
     }
 
     /// From the aspect pop-up: reshapes the current box around its centre.
     func setAspect(_ aspect: AreaAspect) {
         model.aspect = aspect
-        guard let ratio = aspect.ratio, var rect = selectionRect else { return }
-        var w = rect.width
-        var h = w / ratio
-        if h > bounds.height * 0.95 { h = bounds.height * 0.95; w = h * ratio }
-        if w > bounds.width * 0.95 { w = bounds.width * 0.95; h = w / ratio }
-        rect = NSRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h)
-        rect.origin.x = min(max(rect.origin.x, 0), bounds.width - w)
-        rect.origin.y = min(max(rect.origin.y, 0), bounds.height - h)
-        selectionRect = rect
+        guard let ratio = aspect.ratio, let rect = selectionRect else { return }
+        selectionRect = AreaGeometry.reshaped(rect, ratio: ratio, within: bounds)
         rememberSelection()
     }
 
@@ -967,15 +842,6 @@ func areaSelectorKeyEvent(_ event: NSEvent) -> NSEvent? {
         return nil
     default:
         return event
-    }
-}
-
-enum ResizeHandle: CaseIterable {
-    case none
-    case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
-
-    static var allCases: [ResizeHandle] {
-        return [.none, .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left]
     }
 }
 

@@ -13,6 +13,7 @@ import SwiftUI
 import AppKit
 import AVFoundation
 import KeyboardShortcuts
+import QuickerRecorderCore
 
 class PopoverState: ObservableObject {
     static let shared = PopoverState()
@@ -107,8 +108,8 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     }
 
     /// Widths of the capsule's parts, left to right, for drawing and for clicks.
-    private static let controlWidth: CGFloat = 22
-    private static let leadingInset: CGFloat = 5
+    private static let controlWidth = StatusCapsule.controlWidth
+    private static let leadingInset = StatusCapsule.leadingInset
 
     /// The red capsule, 22pt tall: pause (or play) and stop, a divider, then a white dot
     /// (or pause bars) and the elapsed time.
@@ -172,11 +173,10 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
                 x = mouse.x - buttonRect.minX - (buttonRect.width - image.size.width) / 2
             }
         }
-        let part = Int(floor((x - Self.leadingInset) / Self.controlWidth))
-        switch (canPause, part) {
-        case (true, 0): togglePause()
-        case (true, 1), (false, 0): stop()
-        default: showMenu(from: sender)
+        switch StatusCapsule.part(atX: x, canPause: canPause) {
+        case .pause: togglePause()
+        case .stop: stop()
+        case .menu: showMenu(from: sender)
         }
     }
 
@@ -291,28 +291,20 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
     /// e.g. "Area 1280 × 720 · Mic + System audio".
     static func recordingSummary(for type: StreamType) -> String {
-        var mode: String
+        let kind: RecordingKind
         switch type {
         case .screenarea:
-            mode = "Area".local
-            if let area = SCContext.screenArea { mode += " \(Int(area.width)) × \(Int(area.height))" }
-        case .screen: mode = "Full screen".local
-        case .window: mode = "Window".local
-        case .windows: mode = "Windows".local
-        case .application: mode = "App".local
-        case .systemaudio: mode = "Audio only".local
-        case .idevice: return "iPhone/iPad".local
-        case .camera: mode = "Camera".local
+            if let area = SCContext.screenArea { kind = .area(width: Int(area.width), height: Int(area.height)) }
+            else { kind = .areaUnknownSize }
+        case .screen: kind = .fullScreen
+        case .window: kind = .window
+        case .windows: kind = .windows
+        case .application: kind = .app
+        case .systemaudio: kind = .audioOnly
+        case .idevice: kind = .device
+        case .camera: kind = .camera
         }
-        let mic = SCContext.micStarted, system = ud.bool(forKey: "recordWinSound") || type == .systemaudio
-        let audio: String
-        switch (mic, system) {
-        case (true, true): audio = "Mic + System audio".local
-        case (true, false): audio = "Mic".local
-        case (false, true): audio = "System audio".local
-        case (false, false): audio = "No audio".local
-        }
-        return "\(mode) · \(audio)"
+        return RecordingSummary.text(kind, mic: SCContext.micStarted, systemAudio: ud.bool(forKey: "recordWinSound"))
     }
 
     // MARK: Actions

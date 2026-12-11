@@ -12,6 +12,7 @@ import ScreenCaptureKit
 import AVFoundation
 import AVFAudio
 import VideoToolbox
+import QuickerRecorderCore
 import AECAudioStream
 
 extension AppDelegate {
@@ -815,18 +816,9 @@ extension AppDelegate {
     /// every time whether to switch to H.265; this scales the output down just enough
     /// for the hardware encoder instead, keeping H.264.
     func fitToH264HardwareEncoder(_ conf: SCStreamConfiguration) {
-        func even(_ value: Double) -> Int { max(2, Int(value) / 2 * 2) }
-        let width = Double(conf.width), height = Double(conf.height)
-        var scale = 1.0
-        // A first guess for big sizes: fit in 4096 × 2304 (or 2304 × 4096 if portrait).
-        let limit = width >= height ? (4096.0, 2304.0) : (2304.0, 4096.0)
-        if width > limit.0 || height > limit.1 { scale = min(limit.0 / width, limit.1 / height) }
-        while scale > 0.25 && !h264HardwareAccepts(width: even(width * scale), height: even(height * scale)) {
-            scale *= 0.9
-        }
-        if scale <= 0.25 { scale = 1 } // nothing worked: full size, software encoder
-        conf.width = even(width * scale)
-        conf.height = even(height * scale)
+        let size = H264Fitting.fit(width: conf.width, height: conf.height, accepts: h264HardwareAccepts)
+        conf.width = size.width
+        conf.height = size.height
     }
 
     private func h264HardwareAccepts(width: Int, height: Int) -> Bool {

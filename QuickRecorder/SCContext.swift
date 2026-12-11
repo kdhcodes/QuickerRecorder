@@ -11,6 +11,7 @@ import Foundation
 import ScreenCaptureKit
 import UserNotifications
 import SwiftLAME
+import QuickerRecorderCore
 import SwiftUI
 import AECAudioStream
 
@@ -609,18 +610,18 @@ class SCContext {
     /// `openTrimWindowIfEnabled` gets at stop. Audio-only MP3 is recorded as .m4a and
     /// converted afterwards, so it counts as MP3.
     static var stopWillOpenTrimmer: Bool {
-        guard ud.bool(forKey: "trimAfterRecord"), let path = filePath else { return false }
-        if streamType == .systemaudio && ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !micStarted {
-            return false
-        }
-        return TrimModel.canTrim(path.url)
+        Trim.stopWillOpenTrimmer(trimAfterRecord: ud.bool(forKey: "trimAfterRecord"),
+                                 recordingPathExtension: filePath?.url.pathExtension,
+                                 audioOnly: streamType == .systemaudio,
+                                 mp3: ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue,
+                                 micStarted: micStarted)
     }
 
     /// Opens the trim window for a finished recording if "Open trim window after
     /// recording" is on and the file can be trimmed (not MP3 or a .qma package).
     @discardableResult
     static func openTrimWindowIfEnabled(_ url: URL) -> Bool {
-        guard ud.bool(forKey: "trimAfterRecord"), TrimModel.canTrim(url) else { return false }
+        guard ud.bool(forKey: "trimAfterRecord"), Trim.canTrim(pathExtension: url.pathExtension) else { return false }
         DispatchQueue.main.async { AppDelegate.shared.showTrimWindow(url: url) }
         return true
     }
