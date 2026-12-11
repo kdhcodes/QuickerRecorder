@@ -114,8 +114,8 @@ jobs:
           # -onlyUsePackageVersionsFromResolvedFile: two dependencies track a branch, so
           # build exactly the revisions pinned in Package.resolved.
           xcodebuild \
-            -project QuickRecorder.xcodeproj \
-            -scheme QuickRecorder \
+            -project QuickerRecorder.xcodeproj \
+            -scheme QuickerRecorder \
             -configuration Release \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -onlyUsePackageVersionsFromResolvedFile \
@@ -141,7 +141,7 @@ jobs:
           "${sign[@]}" "$FW/Versions/B/Autoupdate"
           "${sign[@]}" "$FW/Versions/B/Updater.app"
           "${sign[@]}" "$FW"
-          "${sign[@]}" --entitlements QuickRecorder/QuickRecorder.entitlements "$APP"
+          "${sign[@]}" --entitlements QuickerRecorder/QuickerRecorder.entitlements "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dvv "$APP" 2>&1 | grep -E "^(Authority|TeamIdentifier|Runtime|Identifier)"
           codesign -dvv "$FW/Versions/B/Autoupdate" 2>&1 | grep -E "^(Authority|TeamIdentifier)"

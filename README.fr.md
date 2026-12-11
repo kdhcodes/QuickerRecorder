@@ -70,7 +70,7 @@ Anglais, allemand, chinois (simplifié et traditionnel), coréen, espagnol, fran
 
 ## Compilation
 
-Xcode 26 ou ultérieur. Ouvrez `QuickRecorder.xcodeproj` et lancez le schéma QuickRecorder. La logique pure de l’app (géométrie de la zone, calculs du découpage, etc.) se trouve dans un package Swift doté de tests :
+Xcode 26 ou ultérieur. Ouvrez `QuickerRecorder.xcodeproj` et lancez le schéma QuickerRecorder. La logique pure de l’app (géométrie de la zone, calculs du découpage, etc.) se trouve dans un package Swift doté de tests :
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

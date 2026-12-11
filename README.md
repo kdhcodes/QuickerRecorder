@@ -69,7 +69,7 @@ English, Chinese (Simplified and Traditional), French, German, Italian, Japanese
 
 ## Building
 
-Xcode 26 or later. Open `QuickRecorder.xcodeproj` and run the QuickRecorder scheme. The app's pure logic (area geometry, trimming maths and so on) is in a Swift package with tests:
+Xcode 26 or later. Open `QuickerRecorder.xcodeproj` and run the QuickerRecorder scheme. The app's pure logic (area geometry, trimming maths and so on) is in a Swift package with tests:
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

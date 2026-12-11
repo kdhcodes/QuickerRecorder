@@ -16,8 +16,8 @@
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "18D3BDE62BCE5DC1006CFFC0"
                BuildableName = "QuickerRecorder.app"
-               BlueprintName = "QuickRecorder"
-               ReferencedContainer = "container:QuickRecorder.xcodeproj">
+               BlueprintName = "QuickerRecorder"
+               ReferencedContainer = "container:QuickerRecorder.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -45,8 +45,8 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "18D3BDE62BCE5DC1006CFFC0"
             BuildableName = "QuickerRecorder.app"
-            BlueprintName = "QuickRecorder"
-            ReferencedContainer = "container:QuickRecorder.xcodeproj">
+            BlueprintName = "QuickerRecorder"
+            ReferencedContainer = "container:QuickerRecorder.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -62,8 +62,8 @@
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "18D3BDE62BCE5DC1006CFFC0"
             BuildableName = "QuickerRecorder.app"
-            BlueprintName = "QuickRecorder"
-            ReferencedContainer = "container:QuickRecorder.xcodeproj">
+            BlueprintName = "QuickerRecorder"
+            ReferencedContainer = "container:QuickerRecorder.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

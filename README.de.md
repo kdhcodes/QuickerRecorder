@@ -70,7 +70,7 @@ Englisch, Chinesisch (vereinfacht und traditionell), Deutsch, Französisch, Ital
 
 ## Selbst bauen
 
-Xcode 26 oder neuer. Öffne `QuickRecorder.xcodeproj` und führe das Schema QuickRecorder aus. Die reine Logik der App (Bereichsgeometrie, Berechnungen fürs Kürzen usw.) steckt in einem Swift-Paket mit Tests:
+Xcode 26 oder neuer. Öffne `QuickerRecorder.xcodeproj` und führe das Schema QuickerRecorder aus. Die reine Logik der App (Bereichsgeometrie, Berechnungen fürs Kürzen usw.) steckt in einem Swift-Paket mit Tests:
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

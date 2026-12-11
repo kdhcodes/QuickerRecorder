@@ -70,7 +70,7 @@ Inglese, cinese (semplificato e tradizionale), francese, tedesco, italiano, giap
 
 ## Compilazione
 
-Xcode 26 o versione successiva. Apri `QuickRecorder.xcodeproj` ed esegui lo schema QuickRecorder. La logica pura dell'app (geometria dell'area, calcoli del ritaglio e così via) si trova in un pacchetto Swift con i relativi test:
+Xcode 26 o versione successiva. Apri `QuickerRecorder.xcodeproj` ed esegui lo schema QuickerRecorder. La logica pura dell'app (geometria dell'area, calcoli del ritaglio e così via) si trova in un pacchetto Swift con i relativi test:
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

@@ -70,7 +70,7 @@ brew install --cask quickerrecorder
 
 ## Сборка
 
-Xcode 26 или новее. Откройте `QuickRecorder.xcodeproj` и запустите схему QuickRecorder. Чистая логика программы (геометрия области, расчеты для обрезки и т. д.) вынесена в пакет Swift с тестами:
+Xcode 26 или новее. Откройте `QuickerRecorder.xcodeproj` и запустите схему QuickerRecorder. Чистая логика программы (геометрия области, расчеты для обрезки и т. д.) вынесена в пакет Swift с тестами:
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

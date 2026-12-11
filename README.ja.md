@@ -70,7 +70,7 @@ brew install --cask quickerrecorder
 
 ## ビルド
 
-Xcode 26 以降が必要です。`QuickRecorder.xcodeproj` を開いて、QuickRecorder スキームを実行します。App の純粋なロジック（範囲のジオメトリやトリムの計算など）は、テスト付きの Swift パッケージにあります。
+Xcode 26 以降が必要です。`QuickerRecorder.xcodeproj` を開いて、QuickerRecorder スキームを実行します。App の純粋なロジック（範囲のジオメトリやトリムの計算など）は、テスト付きの Swift パッケージにあります。
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

@@ -70,7 +70,7 @@ brew install --cask quickerrecorder
 
 ## 빌드
 
-Xcode 26 이상이 필요합니다. `QuickRecorder.xcodeproj`를 열고 QuickRecorder 스킴을 실행하세요. 앱의 순수 로직(영역 기하, 다듬기 계산 등)은 테스트가 포함된 Swift 패키지에 있습니다.
+Xcode 26 이상이 필요합니다. `QuickerRecorder.xcodeproj`를 열고 QuickerRecorder 스킴을 실행하세요. 앱의 순수 로직(영역 기하, 다듬기 계산 등)은 테스트가 포함된 Swift 패키지에 있습니다.
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

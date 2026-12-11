@@ -70,7 +70,7 @@ Inglés, chino (simplificado y tradicional), francés, alemán, italiano, japon�
 
 ## Compilación
 
-Xcode 26 o posterior. Abre `QuickRecorder.xcodeproj` y ejecuta el esquema QuickRecorder. La lógica pura de la app (geometría del área, cálculos del recorte, etc.) está en un paquete de Swift con tests:
+Xcode 26 o posterior. Abre `QuickerRecorder.xcodeproj` y ejecuta el esquema QuickerRecorder. La lógica pura de la app (geometría del área, cálculos del recorte, etc.) está en un paquete de Swift con tests:
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

@@ -55,8 +55,8 @@ jobs:
       - name: Build the app (unsigned)
         run: |
           xcodebuild \
-            -project QuickRecorder.xcodeproj \
-            -scheme QuickRecorder \
+            -project QuickerRecorder.xcodeproj \
+            -scheme QuickerRecorder \
             -configuration Release \
             -derivedDataPath "$RUNNER_TEMP/dd" \
             -onlyUsePackageVersionsFromResolvedFile \

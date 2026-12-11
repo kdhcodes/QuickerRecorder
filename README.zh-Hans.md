@@ -70,7 +70,7 @@ brew install --cask quickerrecorder
 
 ## 构建
 
-需要 Xcode 26 或更高版本。打开 `QuickRecorder.xcodeproj`，运行 QuickRecorder scheme。App 的纯逻辑部分（区域几何、修剪计算等）位于一个带测试的 Swift 包中：
+需要 Xcode 26 或更高版本。打开 `QuickerRecorder.xcodeproj`，运行 QuickerRecorder scheme。App 的纯逻辑部分（区域几何、修剪计算等）位于一个带测试的 Swift 包中：
 
 ```sh
 swift test --package-path Packages/QuickerRecorderCore

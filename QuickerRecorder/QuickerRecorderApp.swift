@@ -37,7 +37,7 @@ let controlPanel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 1
 let countdownPanel = NNSWindow(contentRect: NSRect(x: 0, y: 0, width: 120, height: 120), styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
 
 @main
-struct QuickRecorderApp: App {
+struct QuickerRecorderApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
     init() {
