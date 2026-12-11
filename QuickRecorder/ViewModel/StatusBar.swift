@@ -13,6 +13,10 @@ import SwiftUI
 import AppKit
 import AVFoundation
 import KeyboardShortcuts
+import os
+
+/// TEMPORARY: see RecordingStatusItem.capsuleClicked.
+let statusLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "statusitem")
 
 class PopoverState: ObservableObject {
     static let shared = PopoverState()
@@ -158,11 +162,21 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     @objc private func capsuleClicked(_ sender: NSStatusBarButton) {
         guard SCContext.streamType != nil else { return }
         let canPause = SCContext.streamType != .idevice
+        // Where the pointer is along the image (centred in the button). Read from the
+        // pointer, not the click event: on macOS 27 the event may not carry a position
+        // in the button's window.
         var x = -1.0
-        if let event = NSApp.currentEvent, event.window === sender.window, let image = sender.image {
-            // The image is centred in the button.
-            x = sender.convert(event.locationInWindow, from: nil).x - (sender.bounds.width - image.size.width) / 2
+        let mouse = NSEvent.mouseLocation
+        var buttonRect = NSRect.zero
+        if let window = sender.window, let image = sender.image {
+            buttonRect = window.convertToScreen(sender.convert(sender.bounds, to: nil))
+            if mouse.x >= buttonRect.minX && mouse.x <= buttonRect.maxX {
+                x = mouse.x - buttonRect.minX - (buttonRect.width - image.size.width) / 2
+            }
         }
+        // TEMPORARY: which part a click hit, until the buttons are confirmed working.
+        let event = NSApp.currentEvent
+        statusLog.notice("click x=\(x) mouse=\(NSStringFromPoint(mouse), privacy: .public) button=\(NSStringFromRect(buttonRect), privacy: .public) image=\(sender.image?.size.width ?? 0) event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) sameWindow=\(event?.window === sender.window)")
         let part = Int(floor((x - Self.leadingInset) / Self.controlWidth))
         switch (canPause, part) {
         case (true, 0): togglePause()

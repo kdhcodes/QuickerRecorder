@@ -10,10 +10,7 @@
 
 import SwiftUI
 import ScreenCaptureKit
-import os
-
-/// TEMPORARY: see ScreenshotWindow.makeFirstResponder.
-let focusLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "focus")
+import AVFoundation
 import Quartz
 
 let areaSelectorTitle = "Area Selector".local
@@ -81,21 +78,21 @@ struct AreaToolbar: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 aspectMenu
-                sizeField("W", value: Int(model.rect?.width ?? 0)) { model.overlay?.setSize(width: CGFloat($0), height: nil) }
-                sizeField("H", value: Int(model.rect?.height ?? 0)) { model.overlay?.setSize(width: nil, height: CGFloat($0)) }
+                sizeField("W", value: model.rect.map { Int($0.width) }) { model.overlay?.setSize(width: CGFloat($0), height: nil) }
+                sizeField("H", value: model.rect.map { Int($0.height) }) { model.overlay?.setSize(width: nil, height: CGFloat($0)) }
 
                 Divider().frame(height: 26).padding(.horizontal, 2)
 
                 HStack(spacing: 0) {
                     toggleButton("mic", label: "Microphone", isOn: $recordMic)
                         .onChange(of: recordMic) { _, _ in Task { await SCContext.performMicCheck() } }
-                    deviceMenu("Choose microphone") { MicrophonePicker() }
+                    deviceMenu("Choose microphone") { DeviceMenus.microphones() }
                 }
                 toggleButton("speaker.wave.2", label: "System audio", isOn: $recordWinSound)
                 HStack(spacing: 0) {
                     toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
                         .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
-                    deviceMenu("Choose camera") { CameraPicker() }
+                    deviceMenu("Choose camera") { DeviceMenus.cameras() }
                 }
                 timerMenu
                 Button { model.overlay?.switchToWindowPicking() } label: { Image(systemName: "macwindow") }
@@ -143,10 +140,12 @@ struct AreaToolbar: View {
         .help("Aspect ratio".local)
     }
 
-    private func sizeField(_ label: String, value: Int, set: @escaping (Int) -> Void) -> some View {
+    /// Empty until there's a box; typing a size then draws one, centred.
+    private func sizeField(_ label: String, value: Int?, set: @escaping (Int) -> Void) -> some View {
         HStack(spacing: 6) {
             Text(label).foregroundStyle(.secondary).fixedSize()
-            TextField(label, value: Binding(get: { value }, set: set), format: .number.grouping(.never))
+            TextField(label, value: Binding(get: { value }, set: { if let v = $0, v > 0 { set(v) } }),
+                      format: .number.grouping(.never), prompt: Text("–"))
                 .textFieldStyle(.plain)
                 .labelsHidden()
                 .monospacedDigit()
@@ -157,20 +156,22 @@ struct AreaToolbar: View {
         .frame(height: 36)
         .fixedSize()
         .background(Capsule().fill(Color.primary.opacity(0.08)))
-        .disabled(!hasSelection)
-        .opacity(hasSelection ? 1 : 0.5)
         .accessibilityLabel(label == "W" ? "Width".local : "Height".local)
     }
 
-    /// The small chevron beside the mic and camera buttons that picks the device.
-    private func deviceMenu(_ label: String, @ViewBuilder content: () -> some View) -> some View {
-        Menu(content: content) {
-            Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+    /// The small chevron beside the mic and camera buttons that picks the device. The
+    /// menu always opens upward from the bar: left to SwiftUI, a short list opened
+    /// downward and, on a second display, jumped to the top of the screen.
+    private func deviceMenu(_ label: String, menu: @escaping () -> NSMenu) -> some View {
+        Button {
+            model.overlay?.popUpAboveToolbar(menu(), atX: NSEvent.mouseLocation.x)
+        } label: {
+            Image(systemName: "chevron.up")
+                .font(.system(size: 9, weight: .semibold))
+                .frame(width: 16, height: 36)
+                .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .frame(width: 16, height: 36)
+        .buttonStyle(.plain)
         .accessibilityLabel(label.local)
         .help(label.local)
     }
@@ -628,17 +629,30 @@ class ScreenshotOverlayView: NSView {
         SCContext.screenArea = selectionRect
     }
 
-    /// TEMPORARY, for the focus log.
-    var toolbarFrameForLog: NSRect { toolbarHost.isHidden ? .zero : toolbarHost.frame }
-
     // MARK: Toolbar actions
+
+    /// Opens a menu just above the toolbar's capsule, starting at the pointer.
+    func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) {
+        guard let window else { return }
+        // The capsule's top edge: the toolbar view has 12pt of padding around it.
+        let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.maxY - 12), to: nil)).y
+        menu.popUp(positioning: nil, at: NSPoint(x: screenX - 14, y: top + menu.size.height + 6), in: nil)
+    }
 
     func focusOverlay() { window?.makeFirstResponder(self) }
 
     /// From the W / H fields. With an aspect ratio, the other side follows. Keeps the
-    /// top-left corner where it is.
+    /// top-left corner where it is. With no box yet, draws one in the middle of the
+    /// display, its other side from the aspect ratio (16:9 when it's free).
     func setSize(width: CGFloat?, height: CGFloat?) {
-        guard var rect = selectionRect else { return }
+        guard var rect = selectionRect else {
+            let ratio = model.aspect.ratio ?? 16 / 9
+            let w = min(max(width ?? (height ?? 0) * ratio, minimumSelection), bounds.width)
+            let h = min(max(height ?? w / ratio, minimumSelection), bounds.height)
+            selectionRect = NSRect(x: bounds.midX - w / 2, y: bounds.midY - h / 2, width: w, height: h)
+            rememberSelection()
+            return
+        }
         let top = rect.maxY
         var w = width ?? rect.width
         var h = height ?? rect.height
@@ -752,28 +766,6 @@ class ScreenshotWindow: NSPanel {
     // non-activating panel it takes the keyboard without activating the app.
     override var canBecomeKey: Bool { true }
 
-    // TEMPORARY (W/H fields losing focus): logs who takes the keyboard, with the caller.
-    // Read with: /usr/bin/log show --last 5m --predicate 'subsystem == "codes.kdh.QuickerRecorder" && category == "focus"'
-    override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        let done = super.makeFirstResponder(responder)
-        focusLog.notice("makeFirstResponder \(String(describing: responder.map { type(of: $0) }), privacy: .public) ok=\(done) active=\(NSApp.isActive)\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
-        return done
-    }
-
-    override func sendEvent(_ event: NSEvent) {
-        guard event.type == .leftMouseDown else { return super.sendEvent(event) }
-        let point = overlay.convert(event.locationInWindow, from: nil)
-        let hit = overlay.hitTest(overlay.convert(point, to: overlay.superview))
-        focusLog.notice("CLICK at \(NSStringFromPoint(point), privacy: .public) toolbar=\(NSStringFromRect(self.overlay.toolbarFrameForLog), privacy: .public) hit=\(hit.map { "\(type(of: $0))" } ?? "nil", privacy: .public) key=\(self.isKeyWindow) appActive=\(NSApp.isActive) clickCount=\(event.clickCount)")
-        super.sendEvent(event)
-        focusLog.notice("CLICK done fr=\(self.firstResponder.map { "\(type(of: $0))" } ?? "nil", privacy: .public) key=\(self.isKeyWindow)")
-    }
-
-    override func resignKey() {
-        super.resignKey()
-        focusLog.notice("resignKey; key window now \(NSApp.keyWindow?.title ?? "none", privacy: .public) active=\(NSApp.isActive)\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
-    }
-
     /// Makes this display's overlay the one with the selection and toolbar.
     func activate() {
         for case let other as ScreenshotWindow in NSApp.windows where other !== self {
@@ -818,42 +810,64 @@ enum ResizeHandle: CaseIterable {
     }
 }
 
-#if DEBUG
-// TEMPORARY: clicks the W field with synthetic events and prints what happened.
-func runAreaFieldSelfTest() {
-    func say(_ items: Any...) { focusLog.notice("\(items.map { "\($0)" }.joined(separator: " "), privacy: .public)") }
-    func name(_ o: AnyObject?) -> String { o.map { "\(type(of: $0))" } ?? "nil" }
-    func find(_ v: NSView) -> NSTextField? {
-        if let t = v as? NSTextField, t.isEditable { return t }
-        for s in v.subviews { if let f = find(s) { return f } }
-        return nil
+// MARK: - Device menus
+
+/// The toolbar's microphone and camera menus, as AppKit menus so they can be placed.
+enum DeviceMenus {
+    static func microphones() -> NSMenu {
+        let chosen = ud.string(forKey: "micDevice") ?? "default"
+        let mics = SCContext.getMicrophone()
+        let current = mics.contains(where: { $0.localizedName == chosen }) ? chosen : "default"
+        var options = [("default", String(format: "System default (%@)".local,
+                                          AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local))]
+        options += mics.map { ($0.localizedName, $0.localizedName) }
+        return menu(options, selected: current) { ud.set($0, forKey: "micDevice") }
     }
-    AppDelegate.shared.showAreaSelectorFollowingMouse()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
-        guard let window = NSApp.windows.compactMap({ $0 as? ScreenshotWindow }).first(where: { $0.overlay.isActive }) else { say("SELFTEST no active overlay"); exit(1) }
-        window.overlay.selectionRect = NSRect(x: 200, y: 300, width: 400, height: 300)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-            let overlay = window.overlay
-            say("SELFTEST key=\(window.isKeyWindow) appActive=\(NSApp.isActive) fr=\(name(window.firstResponder))")
-            say("SELFTEST windows above:", NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= window.level.rawValue && $0 !== window }.map { "\($0.title) lvl=\($0.level.rawValue) \($0.frame) ignores=\($0.ignoresMouseEvents)" })
-            guard let tf = find(overlay) else { say("SELFTEST no editable field"); exit(1) }
-            say("SELFTEST field enabled=\(tf.isEnabled) editable=\(tf.isEditable) hidden=\(tf.isHiddenOrHasHiddenAncestor)")
-            let c = tf.convert(NSPoint(x: tf.bounds.midX, y: tf.bounds.midY), to: overlay)
-            say("SELFTEST hitTest ->", name(overlay.hitTest(overlay.convert(c, to: overlay.superview))))
-            let wp = overlay.convert(c, to: nil)
-            let screenPoint = window.convertPoint(toScreen: wp)
-            say("SELFTEST window under point:", NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0), "ours:", window.windowNumber)
-            let t = ProcessInfo.processInfo.systemUptime
-            let down = NSEvent.mouseEvent(with: .leftMouseDown, location: wp, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
-            let up = NSEvent.mouseEvent(with: .leftMouseUp, location: wp, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0)!
-            NSApp.postEvent(up, atStart: false)
-            window.sendEvent(down)
-            say("SELFTEST right after click fr=\(name(window.firstResponder))")
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                say("SELFTEST 0.5s later fr=\(name(window.firstResponder)) key=\(window.isKeyWindow)")
-                exit(0)
+
+    static func cameras() -> NSMenu {
+        let cameras = SCContext.getCameras()
+        let chosen = ud.string(forKey: "cameraDevice") ?? ""
+        let current = cameras.first(where: { $0.localizedName == chosen })?.localizedName ?? cameras.first?.localizedName
+        return menu(cameras.map { ($0.localizedName, $0.localizedName) }, selected: current,
+                    empty: "No cameras found") { name in
+            ud.set(name, forKey: "cameraDevice")
+            // Switch the preview to the newly chosen camera.
+            if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
+                AppDelegate.shared.closeCameraOverlay()
+                AppDelegate.shared.updateCameraPreview()
             }
         }
     }
+
+    private static func menu(_ options: [(tag: String, name: String)], selected: String?,
+                             empty: String? = nil, choose: @escaping (String) -> Void) -> NSMenu {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        for option in options {
+            let item = ActionMenuItem(title: option.name) { choose(option.tag) }
+            item.state = option.tag == selected ? .on : .off
+            menu.addItem(item)
+        }
+        if options.isEmpty, let empty {
+            let item = NSMenuItem(title: empty.local, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        return menu
+    }
 }
-#endif
+
+/// A menu item that runs a closure.
+final class ActionMenuItem: NSMenuItem {
+    private let handler: () -> Void
+
+    init(title: String, handler: @escaping () -> Void) {
+        self.handler = handler
+        super.init(title: title, action: #selector(run), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func run() { handler() }
+}

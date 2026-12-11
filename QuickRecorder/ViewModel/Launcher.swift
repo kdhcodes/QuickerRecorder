@@ -364,8 +364,7 @@ struct LauncherMoreMenu: View {
 
 /// Microphone choice for menus: the system default (showing which device that is) or a
 /// specific input. Stored in `micDevice` ("default" or the device's name).
-/// A device list for a menu: the chosen device ticked. Used for both microphone and
-/// camera, so their menus behave the same.
+/// A device list for a menu, the chosen device ticked.
 struct DevicePicker: View {
     let title: String
     @Binding var selection: String
@@ -390,26 +389,6 @@ struct MicrophonePicker: View {
             [("default", String(format: "System default (%@)".local,
                                 AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local))]
             + mics.map { ($0.localizedName, $0.localizedName) })
-    }
-}
-
-/// The camera overlay's camera. With none chosen yet, the first camera is the one used
-/// (see openChosenCamera), so it shows as chosen.
-struct CameraPicker: View {
-    @AppStorage("cameraDevice") private var cameraDevice = ""
-    @State private var cameras = SCContext.getCameras()
-
-    var body: some View {
-        DevicePicker(title: "Camera", selection: Binding(
-            get: { cameras.first(where: { $0.localizedName == cameraDevice })?.localizedName ?? cameras.first?.localizedName ?? "" },
-            set: { name in
-                cameraDevice = name
-                // Switch the preview to the newly chosen camera.
-                if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
-                    AppDelegate.shared.closeCameraOverlay()
-                    AppDelegate.shared.updateCameraPreview()
-                }
-            }), options: cameras.map { ($0.localizedName, $0.localizedName) })
     }
 }
 

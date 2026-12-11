@@ -214,7 +214,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         scPerm = SCContext.updateAvailableContentSync() != nil
         
         let process = NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == Bundle.main.bundleIdentifier })
-        if process.count > 1 && !CommandLine.arguments.contains("-selfTestAreaField") {
+        if process.count > 1 {
             DispatchQueue.main.async {
                 let button = createAlert(title: "QuickRecorder is Running".local, message: "Please do not run multiple instances!".local, button1: "Quit".local).runModal()
                 if button == .alertFirstButtonReturn { NSApp.terminate(self) }
@@ -357,9 +357,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
         installCameraPreviewObservers()
-        #if DEBUG
-        if CommandLine.arguments.contains("-selfTestAreaField") { runAreaFieldSelfTest(); return }
-        #endif
         // Opening the app shows area selection or the launcher, whatever the Dock and
         // menu bar settings: with both off there's otherwise no way in. A login launch
         // stays quiet if there's somewhere to open it from later.
