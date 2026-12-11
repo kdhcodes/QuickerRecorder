@@ -364,48 +364,52 @@ struct LauncherMoreMenu: View {
 
 /// Microphone choice for menus: the system default (showing which device that is) or a
 /// specific input. Stored in `micDevice` ("default" or the device's name).
-struct MicrophonePicker: View {
-    @AppStorage("micDevice") private var micDevice = "default"
-    @State private var mics = SCContext.getMicrophone()
+/// A device list for a menu: the chosen device ticked. Used for both microphone and
+/// camera, so their menus behave the same.
+struct DevicePicker: View {
+    let title: String
+    @Binding var selection: String
+    let options: [(tag: String, name: String)]
 
     var body: some View {
-        Picker("Microphone", selection: $micDevice) {
-            Text(String(format: "System default (%@)".local,
-                        AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local)).tag("default")
-            ForEach(mics, id: \.uniqueID) { mic in
-                Text(mic.localizedName).tag(mic.localizedName)
+        Picker(title.local, selection: $selection) {
+            ForEach(options, id: \.tag) { option in
+                Text(option.name).tag(option.tag)
             }
         }
         .pickerStyle(.inline)
     }
 }
 
-/// The camera overlay's camera, for the area selector's toolbar. With none chosen yet,
-/// the first camera is the one used (see openChosenCamera), so it shows as chosen.
+struct MicrophonePicker: View {
+    @AppStorage("micDevice") private var micDevice = "default"
+    @State private var mics = SCContext.getMicrophone()
+
+    var body: some View {
+        DevicePicker(title: "Microphone", selection: $micDevice, options:
+            [("default", String(format: "System default (%@)".local,
+                                AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local))]
+            + mics.map { ($0.localizedName, $0.localizedName) })
+    }
+}
+
+/// The camera overlay's camera. With none chosen yet, the first camera is the one used
+/// (see openChosenCamera), so it shows as chosen.
 struct CameraPicker: View {
     @AppStorage("cameraDevice") private var cameraDevice = ""
     @State private var cameras = SCContext.getCameras()
 
     var body: some View {
-        if cameras.isEmpty {
-            Text("No cameras found")
-        } else {
-            Picker("Camera", selection: Binding(
-                get: { cameras.first(where: { $0.localizedName == cameraDevice })?.localizedName ?? cameras[0].localizedName },
-                set: { name in
-                    cameraDevice = name
-                    // Switch the preview to the newly chosen camera.
-                    if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
-                        AppDelegate.shared.closeCameraOverlay()
-                        AppDelegate.shared.updateCameraPreview()
-                    }
-                })) {
-                ForEach(cameras, id: \.uniqueID) { camera in
-                    Text(camera.localizedName).tag(camera.localizedName)
+        DevicePicker(title: "Camera", selection: Binding(
+            get: { cameras.first(where: { $0.localizedName == cameraDevice })?.localizedName ?? cameras.first?.localizedName ?? "" },
+            set: { name in
+                cameraDevice = name
+                // Switch the preview to the newly chosen camera.
+                if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
+                    AppDelegate.shared.closeCameraOverlay()
+                    AppDelegate.shared.updateCameraPreview()
                 }
-            }
-            .pickerStyle(.inline)
-        }
+            }), options: cameras.map { ($0.localizedName, $0.localizedName) })
     }
 }
 

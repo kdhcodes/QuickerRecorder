@@ -628,6 +628,9 @@ class ScreenshotOverlayView: NSView {
         SCContext.screenArea = selectionRect
     }
 
+    /// TEMPORARY, for the focus log.
+    var toolbarFrameForLog: NSRect { toolbarHost.isHidden ? .zero : toolbarHost.frame }
+
     // MARK: Toolbar actions
 
     func focusOverlay() { window?.makeFirstResponder(self) }
@@ -757,6 +760,15 @@ class ScreenshotWindow: NSPanel {
         return done
     }
 
+    override func sendEvent(_ event: NSEvent) {
+        guard event.type == .leftMouseDown else { return super.sendEvent(event) }
+        let point = overlay.convert(event.locationInWindow, from: nil)
+        let hit = overlay.hitTest(overlay.convert(point, to: overlay.superview))
+        focusLog.notice("CLICK at \(NSStringFromPoint(point), privacy: .public) toolbar=\(NSStringFromRect(self.overlay.toolbarFrameForLog), privacy: .public) hit=\(hit.map { "\(type(of: $0))" } ?? "nil", privacy: .public) key=\(self.isKeyWindow) appActive=\(NSApp.isActive) clickCount=\(event.clickCount)")
+        super.sendEvent(event)
+        focusLog.notice("CLICK done fr=\(self.firstResponder.map { "\(type(of: $0))" } ?? "nil", privacy: .public) key=\(self.isKeyWindow)")
+    }
+
     override func resignKey() {
         super.resignKey()
         focusLog.notice("resignKey; key window now \(NSApp.keyWindow?.title ?? "none", privacy: .public) active=\(NSApp.isActive)\n\(Thread.callStackSymbols.prefix(12).joined(separator: "\n"), privacy: .public)")
@@ -805,3 +817,43 @@ enum ResizeHandle: CaseIterable {
         return [.none, .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left]
     }
 }
+
+#if DEBUG
+// TEMPORARY: clicks the W field with synthetic events and prints what happened.
+func runAreaFieldSelfTest() {
+    func say(_ items: Any...) { focusLog.notice("\(items.map { "\($0)" }.joined(separator: " "), privacy: .public)") }
+    func name(_ o: AnyObject?) -> String { o.map { "\(type(of: $0))" } ?? "nil" }
+    func find(_ v: NSView) -> NSTextField? {
+        if let t = v as? NSTextField, t.isEditable { return t }
+        for s in v.subviews { if let f = find(s) { return f } }
+        return nil
+    }
+    AppDelegate.shared.showAreaSelectorFollowingMouse()
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+        guard let window = NSApp.windows.compactMap({ $0 as? ScreenshotWindow }).first(where: { $0.overlay.isActive }) else { say("SELFTEST no active overlay"); exit(1) }
+        window.overlay.selectionRect = NSRect(x: 200, y: 300, width: 400, height: 300)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+            let overlay = window.overlay
+            say("SELFTEST key=\(window.isKeyWindow) appActive=\(NSApp.isActive) fr=\(name(window.firstResponder))")
+            say("SELFTEST windows above:", NSApp.windows.filter { $0.isVisible && $0.level.rawValue >= window.level.rawValue && $0 !== window }.map { "\($0.title) lvl=\($0.level.rawValue) \($0.frame) ignores=\($0.ignoresMouseEvents)" })
+            guard let tf = find(overlay) else { say("SELFTEST no editable field"); exit(1) }
+            say("SELFTEST field enabled=\(tf.isEnabled) editable=\(tf.isEditable) hidden=\(tf.isHiddenOrHasHiddenAncestor)")
+            let c = tf.convert(NSPoint(x: tf.bounds.midX, y: tf.bounds.midY), to: overlay)
+            say("SELFTEST hitTest ->", name(overlay.hitTest(overlay.convert(c, to: overlay.superview))))
+            let wp = overlay.convert(c, to: nil)
+            let screenPoint = window.convertPoint(toScreen: wp)
+            say("SELFTEST window under point:", NSWindow.windowNumber(at: screenPoint, belowWindowWithWindowNumber: 0), "ours:", window.windowNumber)
+            let t = ProcessInfo.processInfo.systemUptime
+            let down = NSEvent.mouseEvent(with: .leftMouseDown, location: wp, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+            let up = NSEvent.mouseEvent(with: .leftMouseUp, location: wp, modifierFlags: [], timestamp: t, windowNumber: window.windowNumber, context: nil, eventNumber: 2, clickCount: 1, pressure: 0)!
+            NSApp.postEvent(up, atStart: false)
+            window.sendEvent(down)
+            say("SELFTEST right after click fr=\(name(window.firstResponder))")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                say("SELFTEST 0.5s later fr=\(name(window.firstResponder)) key=\(window.isKeyWindow)")
+                exit(0)
+            }
+        }
+    }
+}
+#endif

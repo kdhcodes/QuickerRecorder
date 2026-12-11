@@ -30,16 +30,15 @@ func updateStatusBar() {
 
 /// The menu bar item.
 /// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens the launcher.
-/// - Recording: a red capsule with the elapsed time; a click opens the recording menu.
-///   Pause and Stop buttons sit beside it as items of their own: plain status item
-///   buttons, so they get clicks on macOS 27, unlike views hosted in one.
+/// - Recording: one red capsule, [❚❚ ■ | ● 00:12]. Clicking pause or stop does that;
+///   clicking the time opens the recording menu. It's a single image on a plain status
+///   item button, with the click's position deciding what it does: a SwiftUI view hosted
+///   in the button (upstream's approach) stops getting clicks on macOS 27.
 final class RecordingStatusItem: NSObject, NSMenuDelegate {
     static let shared = RecordingStatusItem()
 
     private let menu = NSMenu()
     private var timer: Timer?
-    private var pauseItem: NSStatusItem?
-    private var stopItem: NSStatusItem?
 
     override init() {
         super.init()
@@ -55,7 +54,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             timer = nil
             statusBarItem.menu = nil
             controlPanel.orderOut(nil)
-            removeButtons()
+            button.setAccessibilityCustomActions(nil)
             guard ud.bool(forKey: "showMenubar") else {
                 statusBarItem.isVisible = false
                 return
@@ -69,12 +68,12 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             button.toolTip = "QuickerRecorder"
             statusBarItem.isVisible = true
         } else {
-            button.target = nil
-            button.action = nil
+            button.target = self
+            button.action = #selector(capsuleClicked)
             button.toolTip = nil
-            statusBarItem.menu = menu
+            statusBarItem.menu = nil
             statusBarItem.isVisible = true
-            addButtons()
+            button.setAccessibilityCustomActions(accessibilityActions())
             // The item has only just been shown, so macOS may not report it visible yet;
             // don't treat it as hidden (and flash the on-screen controls) meanwhile.
             if timer == nil { hudGraceUntil = Date.now.addingTimeInterval(1.5) }
@@ -92,8 +91,8 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     private func tick() {
         guard SCContext.streamType != nil, let button = statusBarItem.button else { return }
         let length = SCContext.getRecordingLength()
-        button.image = Self.capsuleImage(time: length, paused: SCContext.isPaused)
-        updatePauseButton()
+        button.image = Self.capsuleImage(time: length, paused: SCContext.isPaused,
+                                         canPause: SCContext.streamType != .idevice)
         button.setAccessibilityLabel(String(format: (SCContext.isPaused ? "Recording paused, %@" : "Recording, %@").local, length))
 
         if SCContext.autoStop != 0, let start = SCContext.startTime,
@@ -104,71 +103,94 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         updateHUD()
     }
 
-    /// The red capsule: a white dot (or pause bars) and the elapsed time, 22pt tall.
-    static func capsuleImage(time: String, paused: Bool) -> NSImage {
+    /// Widths of the capsule's parts, left to right, for drawing and for clicks.
+    private static let controlWidth: CGFloat = 22
+    private static let leadingInset: CGFloat = 5
+
+    /// The red capsule, 22pt tall: pause (or play) and stop, a divider, then a white dot
+    /// (or pause bars) and the elapsed time.
+    static func capsuleImage(time: String, paused: Bool, canPause: Bool) -> NSImage {
         let font = NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         let text = NSAttributedString(string: time, attributes: [.font: font, .foregroundColor: NSColor.white])
         let textSize = text.size()
-        let size = NSSize(width: ceil(textSize.width) + 30, height: 22)
+        let controls = CGFloat(canPause ? 2 : 1) * controlWidth
+        let timeStart = leadingInset + controls + 5 // after the divider
+        let size = NSSize(width: timeStart + ceil(textSize.width) + 30, height: 22)
         let image = NSImage(size: size, flipped: false) { rect in
             NSColor.systemRed.withAlphaComponent(paused ? 0.6 : 1).setFill()
             NSBezierPath(roundedRect: rect, xRadius: rect.height / 2, yRadius: rect.height / 2).fill()
+
+            var x = leadingInset
+            let symbols = (canPause ? [paused ? "play.fill" : "pause.fill"] : []) + ["stop.fill"]
+            for name in symbols {
+                if let glyph = Self.whiteSymbol(name) {
+                    glyph.draw(in: NSRect(x: x + (controlWidth - glyph.size.width) / 2,
+                                          y: (rect.height - glyph.size.height) / 2,
+                                          width: glyph.size.width, height: glyph.size.height))
+                }
+                x += controlWidth
+            }
+            NSColor.white.withAlphaComponent(0.45).setFill()
+            NSRect(x: x + 2, y: 5, width: 1, height: rect.height - 10).fill()
+
+            let dotX = timeStart + 3
             NSColor.white.setFill()
             if paused {
-                NSBezierPath(roundedRect: NSRect(x: 9, y: 7, width: 2.5, height: 8), xRadius: 1, yRadius: 1).fill()
-                NSBezierPath(roundedRect: NSRect(x: 13, y: 7, width: 2.5, height: 8), xRadius: 1, yRadius: 1).fill()
+                NSBezierPath(roundedRect: NSRect(x: dotX + 1, y: 7, width: 2.5, height: 8), xRadius: 1, yRadius: 1).fill()
+                NSBezierPath(roundedRect: NSRect(x: dotX + 5, y: 7, width: 2.5, height: 8), xRadius: 1, yRadius: 1).fill()
             } else {
-                NSBezierPath(ovalIn: NSRect(x: 8, y: 7, width: 8, height: 8)).fill()
+                NSBezierPath(ovalIn: NSRect(x: dotX, y: 7, width: 8, height: 8)).fill()
             }
-            text.draw(at: NSPoint(x: 22, y: (rect.height - textSize.height) / 2))
+            text.draw(at: NSPoint(x: dotX + 14, y: (rect.height - textSize.height) / 2))
             return true
         }
         image.isTemplate = false
         return image
     }
 
-    // MARK: Pause and Stop buttons
+    private static func whiteSymbol(_ name: String) -> NSImage? {
+        let config = NSImage.SymbolConfiguration(pointSize: 10, weight: .bold)
+            .applying(.init(paletteColors: [.white]))
+        return NSImage(systemSymbolName: name, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+    }
 
-    /// New status items go to the left of existing ones, so this makes
-    /// [Pause] [Stop] [● 00:12].
-    private func addButtons() {
-        if stopItem == nil {
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.image = Self.symbol("stop.fill")
-            item.button?.target = self
-            item.button?.action = #selector(stopFromMenu)
-            item.button?.setAccessibilityLabel("Stop recording".local)
-            item.button?.toolTip = "Stop recording".local
-            stopItem = item
+    /// A click on the capsule: pause, stop, or (on the time) the recording menu.
+    @objc private func capsuleClicked(_ sender: NSStatusBarButton) {
+        guard SCContext.streamType != nil else { return }
+        let canPause = SCContext.streamType != .idevice
+        var x = -1.0
+        if let event = NSApp.currentEvent, event.window === sender.window, let image = sender.image {
+            // The image is centred in the button.
+            x = sender.convert(event.locationInWindow, from: nil).x - (sender.bounds.width - image.size.width) / 2
         }
-        if pauseItem == nil && SCContext.streamType != .idevice {
-            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-            item.button?.target = self
-            item.button?.action = #selector(togglePause)
-            pauseItem = item
-            updatePauseButton()
+        let part = Int(floor((x - Self.leadingInset) / Self.controlWidth))
+        switch (canPause, part) {
+        case (true, 0): togglePause()
+        case (true, 1), (false, 0): stop()
+        default: showMenu(from: sender)
         }
     }
 
-    private func removeButtons() {
-        for item in [pauseItem, stopItem].compactMap({ $0 }) { NSStatusBar.system.removeStatusItem(item) }
-        pauseItem = nil
-        stopItem = nil
+    private func showMenu(from button: NSStatusBarButton) {
+        // Opens below the item, which stays highlighted while it's open, like any menu
+        // bar item's menu. popUp returns when the menu closes.
+        button.highlight(true)
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        button.highlight(false)
     }
 
-    private func updatePauseButton() {
-        guard let button = pauseItem?.button else { return }
-        let paused = SCContext.isPaused
-        button.image = Self.symbol(paused ? "play.fill" : "pause.fill")
-        button.setAccessibilityLabel((paused ? "Resume recording" : "Pause recording").local)
-        button.toolTip = (paused ? "Resume recording" : "Pause recording").local
-    }
-
-    private static func symbol(_ name: String) -> NSImage? {
-        let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .semibold))
-        image?.isTemplate = true
-        return image
+    private func accessibilityActions() -> [NSAccessibilityCustomAction] {
+        var actions = [NSAccessibilityCustomAction]()
+        if SCContext.streamType != .idevice {
+            actions.append(NSAccessibilityCustomAction(name: "Pause or resume recording".local) { [weak self] in self?.togglePause(); return true })
+        }
+        actions.append(NSAccessibilityCustomAction(name: "Stop recording".local) { [weak self] in self?.stop(); return true })
+        actions.append(NSAccessibilityCustomAction(name: "Show recording menu".local) { [weak self] in
+            guard let button = statusBarItem.button else { return false }
+            self?.showMenu(from: button)
+            return true
+        })
+        return actions
     }
 
     // MARK: Menu
