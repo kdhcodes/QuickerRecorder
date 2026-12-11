@@ -1,59 +1,91 @@
-#
 <p align="center">
-<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="200" height="200" />
-<h1 align="center">QuickRecorder</h1>
-<h3 align="center">A lightweight and high-performance screen recorder for macOS<br><a href="./README_zh.md">[中文版本]</a><br><a href="https://lihaoyun6.github.io/quickrecorder/">[Landing Page]</a>
+<img src="./QuickRecorder/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png" width="160" height="160" />
 </p>
+<h1 align="center">QuickerRecorder</h1>
+<p align="center"><b>Select an area. Record. Trim. Paste.</b><br>A screen recorder for macOS, built for clips you share and throw away.</p>
 
-## Screenshot
+<p align="center">English · <a href="./README.zh-Hans.md">简体中文</a> · <a href="./README.zh-Hant.md">繁體中文</a> · <a href="./README.de.md">Deutsch</a> · <a href="./README.es.md">Español</a> · <a href="./README.fr.md">Français</a> · <a href="./README.it.md">Italiano</a> · <a href="./README.ja.md">日本語</a> · <a href="./README.ko.md">한국어</a> · <a href="./README.pt-BR.md">Português (Brasil)</a> · <a href="./README.ru.md">Русский</a></p>
+
 <p align="center">
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="./img/preview_en_dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="./img/preview_en.png">
-  <img alt="QuickRecorder Screenshots" src="./img/preview_en.png" width="840"/>
+  <source media="(prefers-color-scheme: dark)" srcset="./img/area-dark.jpg">
+  <img alt="Choosing an area to record, with the recording toolbar below it" src="./img/area-light.jpg" width="840"/>
 </picture>
 </p>
 
-## Installation and Usage
-### System Requirements:
-- macOS 12.3 and Later
+## How it works
 
-### Install:
-Download the latest installation file [here](../../releases/latest) or install via Homebrew:
+1. **Open it** (Dock, menu bar, Spotlight or a shortcut) and you're straight into area selection: drag a box, or type its size, and pick an aspect ratio.
+2. **Record** with the toolbar under the box: microphone, system audio and a camera bubble can each be switched on, and the timer menu sets a countdown or "Stop after".
+3. **Stop** from the red capsule in the menu bar, or with your Stop shortcut.
+4. **The trimmer opens with the clip already on your clipboard.** Paste it anywhere straight away, or trim it first: the trimmed clip replaces it on the clipboard.
 
-```bash
-brew install lihaoyun6/tap/quickrecorder
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="./img/trim-dark.jpg">
+  <img alt="The trim window: the clip, with a filmstrip below it marking the range to keep" src="./img/trim-light.jpg" width="760"/>
+</picture>
+</p>
+
+Recordings go to a temporary folder by default, which macOS clears out for you. Choose a folder in Settings to keep them.
+
+## Also records
+
+- **A window**, without whatever is in front of it, or **a whole display**: both on the area toolbar.
+- **Apps, several windows, or a display from a list**: More › Choose from a list…
+- **An iPhone or iPad** connected by cable: More › iPhone/iPad…
+- **Audio only**: system audio, with the microphone as a separate track or mixed in.
+
+While recording, the menu bar capsule pauses and stops, and its menu mutes the mic, saves a frame, switches the camera or discards the recording.
+
+## The trimmer
+
+| Key | |
+|---|---|
+| Space | Play / pause |
+| I / O | Set the start / end at the playhead |
+| Return or ⌘S | Save, replacing the recording, and copy it |
+| Esc | Close, keeping the original (still on the clipboard) |
+| ⌘⌫ | Move the recording to the Trash |
+
+It opens MP4, MOV and M4A recordings, including ones with separate mic and system audio tracks.
+
+## Install
+
+Requires macOS 26 (Tahoe) or later.
+
+```sh
+brew tap kdhcodes/quickerrecorder https://github.com/kdhcodes/QuickerRecorder
+brew install --cask quickerrecorder
 ```
 
-### Features/Usage:
-- You can use QuickRecorder to record your screens / windows / applications / mobile devices... etc.
+Or download the zip from the [latest release](../../releases/latest). The app is signed and notarized, and updates itself (Settings › General › Updates).
 
-- QuickRecorder supports driver-free audio loopback recording, mouse highlighting, screen magnifier and many more useful features.  
-- The new **"[Presenter Overlay](https://support.apple.com/guide/facetime/presenter-overlay-video-conferencing-fctm6333f4bd/mac)"** in macOS 14 was fully supported by QuickRecorder, which can overlay the camera in real time on your recording *(macOS 12/13 can only use camera floating window)*  
-- QuickRecorder is able to record `HEVC with Alpha` video format, that can contain alpha channel in the output file *(currently only iMovie and FCPX support this feature)*  
+macOS asks for **Screen Recording** permission the first time, and for the microphone and camera when you first use them.
 
-## Q&A
-**1. Where can I reopen the main panel after closing it?**
-> Click the Dock tile or Menubar icon of QuickRecorder to reopen the main panel at any time.
+## Languages
 
-**2. Why does QuickRecorder not a sandbox app?**
-> QuickRecorder has no plans to be uploaded to the App Store, so it does not need to be designed as a sandbox app.  
+English, Chinese (Simplified and Traditional), French, German, Italian, Japanese, Korean, Portuguese (Brazil), Russian and Spanish. The translations haven't been reviewed by native speakers; corrections are welcome.
 
-**3. How to independently control the volume of system sound and sound from microphone in other video editor?**
-> QuickRecorder will merge the audio input from the microphone to the main audio track after recording by default. If you need to edit the video, you can turn off the `Record Microphone to Main Track` option in the settings panel. After turning off, the system sound and sound from microphone will be recorded into two audio tracks and can be edited independently.  
+## Building
 
-## Donate
-<img src="./img/donate.png" width="350"/>
+Xcode 26 or later. Open `QuickRecorder.xcodeproj` and run the QuickRecorder scheme. The app's pure logic (area geometry, trimming maths and so on) is in a Swift package with tests:
 
-## Thanks
-[Azayaka](https://github.com/Mnpn/Azayaka) @Mnpn
-> The source of inspiration and part of the code of the screen recording engine comes from the Azayaka project, and I am also one of the code contributors to this project
+```sh
+swift test --package-path Packages/QuickerRecorderCore
+```
 
-[KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) @sindresorhus  
-> QuickRecorder uses this swift library to handle shortcut key events  
+[RELEASING.md](./RELEASING.md) covers signing, notarizing and publishing releases.
 
-[SwiftLAME](https://github.com/hidden-spectrum/SwiftLAME) @Hidden Spectrum
-> QuickRecorder uses this swift library to handle MP3 output
+## Credits and licence
 
-[ChatGPT](https://chat.openai.com) @OpenAI
-> Note: Part of the code in this project was generated or refactored using ChatGPT.
+QuickerRecorder is a fork of [QuickRecorder](https://github.com/lihaoyun6/QuickRecorder) by [lihaoyun6](https://github.com/lihaoyun6), redesigned around one workflow. If it's useful to you, consider supporting the original project.
+
+It's licensed under the [GNU AGPL v3](./LICENSE), like QuickRecorder.
+
+It builds on:
+- [Azayaka](https://github.com/Mnpn/Azayaka) by Mnpn: the origin of QuickRecorder's recording engine.
+- [KeyboardShortcuts](https://github.com/sindresorhus/KeyboardShortcuts) by Sindre Sorhus: global shortcuts.
+- [Sparkle](https://sparkle-project.org): updates.
+- [SwiftLAME](https://github.com/hidden-spectrum/SwiftLAME) by Hidden Spectrum: MP3 output.
+- [AECAudioStream](https://github.com/lihaoyun6/AECAudioStream) and [MatrixColorSelector](https://github.com/lihaoyun6/MatrixColorSelector) by lihaoyun6.
