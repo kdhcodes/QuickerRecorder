@@ -66,21 +66,6 @@ struct QuickRecorderApp: App {
         
         Settings {
             SettingsView()
-                .background(
-                    WindowAccessor(
-                        onWindowOpen: { w in
-                            if let w = w {
-                                //w.level = .floating
-                                w.titlebarSeparatorStyle = .none
-                                guard let nsSplitView = findNSSplitVIew(view: w.contentView),
-                                      let controller = nsSplitView.delegate as? NSSplitViewController else { return }
-                                controller.splitViewItems.first?.canCollapse = false
-                                controller.splitViewItems.first?.minimumThickness = 140
-                                controller.splitViewItems.first?.maximumThickness = 140
-                                w.orderFront(nil)
-                            }
-                        })
-                )
         }
         .handlesExternalEvents(matching: [])
         .commands {
@@ -406,18 +391,6 @@ func closeAllWindow(except: String = "") {
         && !$0.title.lowercased().contains(".qma")
         && $0.title != "Camera Overlayer".local
         && !$0.title.contains(except) }) { w.close() }
-}
-
-func findNSSplitVIew(view: NSView?) -> NSSplitView? {
-    var queue = [NSView]()
-    if let root = view { queue.append(root) }
-    
-    while !queue.isEmpty {
-        let current = queue.removeFirst()
-        if current is NSSplitView { return current as? NSSplitView }
-        for subview in current.subviews { queue.append(subview) }
-    }
-    return nil
 }
 
 func process(path: String, arguments: [String]) -> String? {
