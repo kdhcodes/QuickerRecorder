@@ -220,7 +220,7 @@ private struct DisplayPickerCover: View {
             VStack(spacing: 6) {
                 Image(systemName: "display").font(.system(size: 28))
                 Text(name).font(.system(size: 17, weight: .semibold))
-                Text("Click to record this display · Esc to cancel".local)
+                Text(String(localized: "Click to record this display · Esc to cancel"))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
             }

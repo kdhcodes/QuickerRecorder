@@ -143,14 +143,14 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         if SCContext.discardIfRequested(outputFileURL) { return }
         if let error, (error as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool != true {
-            SCContext.showNotification(title: "Failed to save file".local, body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
+            SCContext.showNotification(title: String(localized: "Failed to save file"), body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
             return
         }
         SCContext.copyRecordingIfEnabled(outputFileURL)
         if SCContext.openTrimWindowIfEnabled(outputFileURL) { return }
         let content = UNMutableNotificationContent()
-        content.title = "Recording Completed".local
-        content.body = String(format: "File saved to: %@".local, outputFileURL.path)
+        content.title = String(localized: "Recording Completed")
+        content.body = String(format: String(localized: "File saved to: %@"), outputFileURL.path)
         content.sound = UNNotificationSound.default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         let request = UNNotificationRequest(identifier: "quickrecorder.completed.\(UUID().uuidString)", content: content, trigger: trigger)

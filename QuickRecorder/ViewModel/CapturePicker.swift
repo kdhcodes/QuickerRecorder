@@ -11,23 +11,23 @@
 import SwiftUI
 import ScreenCaptureKit
 
-let capturePickerTitle = "Capture Picker".local
+let capturePickerTitle = String(localized: "Capture Picker")
 
 enum CapturePickerTab: String, CaseIterable, Identifiable {
     case windows, apps, displays
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .windows: return "Windows".local
-        case .apps: return "Apps".local
-        case .displays: return "Displays".local
+        case .windows: return String(localized: "Windows")
+        case .apps: return String(localized: "Apps")
+        case .displays: return String(localized: "Displays")
         }
     }
     var heading: String {
         switch self {
-        case .windows: return "Choose windows".local
-        case .apps: return "Choose apps".local
-        case .displays: return "Choose a display".local
+        case .windows: return String(localized: "Choose windows")
+        case .apps: return String(localized: "Choose apps")
+        case .displays: return String(localized: "Choose a display")
         }
     }
 }
@@ -160,7 +160,7 @@ final class CapturePickerModel: ObservableObject {
     }
 
     func displayName(_ display: SCDisplay) -> String {
-        display.nsScreen?.localizedName ?? String(format: "Display %d".local, display.displayID)
+        display.nsScreen?.localizedName ?? String(format: String(localized: "Display %d"), display.displayID)
     }
 
     func toggle(_ window: SCWindow) {
@@ -182,9 +182,9 @@ final class CapturePickerModel: ObservableObject {
     var selectionSummary: String {
         let count = selectionCount
         switch tab {
-        case .windows: return count == 1 ? "1 window selected".local : String(format: "%d windows selected".local, count)
-        case .apps: return count == 1 ? "1 app selected".local : String(format: "%d apps selected".local, count)
-        case .displays: return count == 0 ? "" : "1 display selected".local
+        case .windows: return count == 1 ? String(localized: "1 window selected") : String(format: String(localized: "%d windows selected"), count)
+        case .apps: return count == 1 ? String(localized: "1 app selected") : String(format: String(localized: "%d apps selected"), count)
+        case .displays: return count == 0 ? "" : String(localized: "1 display selected")
         }
     }
 
@@ -273,7 +273,7 @@ struct CapturePickerView: View {
                             card(image: nil,
                                  icon: SCContext.getAppIcon(app),
                                  title: app.applicationName,
-                                 subtitle: count == 1 ? "1 window".local : String(format: "%d windows".local, count),
+                                 subtitle: count == 1 ? String(localized: "1 window") : String(format: String(localized: "%d windows"), count),
                                  selected: model.selectedApps.contains(app.processID)) { model.toggle(app) }
                         }
                     case .displays:
@@ -298,8 +298,8 @@ struct CapturePickerView: View {
         HStack(spacing: 12) {
             Button(action: model.back) { Image(systemName: "chevron.left") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 13))
-                .accessibilityLabel("Back".local)
-                .help("Back to area selection".local)
+                .accessibilityLabel(String(localized: "Back"))
+                .help(String(localized: "Back to area selection"))
             Text(model.tab.heading)
                 .font(.system(size: 15, weight: .semibold))
             Spacer()
@@ -377,7 +377,7 @@ struct CapturePickerView: View {
                 }
                 .labelsHidden().fixedSize()
                 .disabled(withAlpha)
-                .help(withAlpha ? "Recording with an alpha channel uses MOV · HEVC".local : "Format".local)
+                .help(withAlpha ? String(localized: "Recording with an alpha channel uses MOV · HEVC") : String(localized: "Format"))
                 if model.backgroundApplies {
                     Picker("Background", selection: $background) {
                         Text("Wallpaper").tag(BackgroundType.wallpaper)
@@ -393,7 +393,7 @@ struct CapturePickerView: View {
                         Text("Custom").tag(BackgroundType.custom)
                     }
                     .labelsHidden().fixedSize()
-                    .help("Background around the window".local)
+                    .help(String(localized: "Background around the window"))
                 }
                 Divider().frame(height: 24)
                 toggle("mic", "Microphone", $recordMic)
@@ -421,7 +421,7 @@ struct CapturePickerView: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.selectionCount == 0)
                 .opacity(model.selectionCount == 0 ? 0.5 : 1)
-                .help("Record (Return)".local)
+                .help(String(localized: "Record (Return)"))
             }
             .padding(.horizontal, 20)
             .frame(height: 64)
@@ -436,12 +436,12 @@ struct CapturePickerView: View {
         })
     }
 
-    private func toggle(_ symbol: String, _ label: String, _ isOn: Binding<Bool>) -> some View {
+    private func toggle(_ symbol: String, _ label: LocalizedStringResource, _ isOn: Binding<Bool>) -> some View {
         Button { isOn.wrappedValue.toggle() } label: { Image(systemName: symbol) }
             .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 13, isSelected: isOn.wrappedValue))
-            .accessibilityLabel(label.local)
-            .accessibilityValue(isOn.wrappedValue ? "On".local : "Off".local)
-            .help(label.local)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(isOn.wrappedValue ? Text("On") : Text("Off"))
+            .help(Text(label))
     }
 
     private var timerMenu: some View {
@@ -456,7 +456,7 @@ struct CapturePickerView: View {
             .pickerStyle(.inline)
             Picker("Stop after", selection: $options.stopAfter) {
                 Text("Don't stop").tag(0)
-                ForEach([1, 5, 10, 15, 30, 60], id: \.self) { Text(String(format: "%d min".local, $0)).tag($0) }
+                ForEach([1, 5, 10, 15, 30, 60], id: \.self) { Text(String(format: String(localized: "%d min"), $0)).tag($0) }
             }
             .pickerStyle(.inline)
         } label: {
@@ -468,6 +468,6 @@ struct CapturePickerView: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .help("Countdown and stop timer".local)
+        .help(String(localized: "Countdown and stop timer"))
     }
 }

@@ -81,15 +81,15 @@ extension ScreenshotOverlayView {
         let countdown = ud.integer(forKey: "countdown")
         var seconds = [0, 3, 5, 10]
         if !seconds.contains(countdown) { seconds.append(countdown); seconds.sort() }
-        var entries: [ToolbarMenuEntry] = [.header("Countdown".local)]
+        var entries: [ToolbarMenuEntry] = [.header(String(localized: "Countdown"))]
         entries += seconds.map { n in
-            .item(n == 0 ? "No countdown".local : String(format: "%d seconds".local, n), checked: n == countdown) {
+            .item(n == 0 ? String(localized: "No countdown") : String(format: String(localized: "%d seconds"), n), checked: n == countdown) {
                 ud.set(n, forKey: "countdown")
             }
         }
-        entries.append(.header("Stop after".local))
+        entries.append(.header(String(localized: "Stop after")))
         entries += [0, 1, 5, 10, 15, 30, 60].map { minutes in
-            .item(minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes), checked: minutes == RecordingOptions.shared.stopAfter) {
+            .item(minutes == 0 ? String(localized: "Don't stop") : String(format: String(localized: "%d min"), minutes), checked: minutes == RecordingOptions.shared.stopAfter) {
                 RecordingOptions.shared.stopAfter = minutes
             }
         }
@@ -99,24 +99,24 @@ extension ScreenshotOverlayView {
     /// The More menu: the less common modes, two switches, Settings and Quit.
     func moreEntries() -> [ToolbarMenuEntry] {
         let canRecord = model.hasPermission
-        func toggle(_ title: String, _ key: String, _ symbol: String) -> ToolbarMenuEntry {
+        func toggle(_ title: LocalizedStringResource, _ key: String, _ symbol: String) -> ToolbarMenuEntry {
             let on = ud.bool(forKey: key)
-            return .item(title.local, symbol: symbol, checked: on) { ud.set(!on, forKey: key) }
+            return .item(String(localized: title), symbol: symbol, checked: on) { ud.set(!on, forKey: key) }
         }
         return [
-            .header("Also record".local),
-            .item("App…".local, symbol: "app", enabled: canRecord) { AppDelegate.shared.start(.app) },
-            .item("iPhone/iPad…".local, symbol: "iphone") { [weak self] in self?.model.showDevices = true },
-            .item("Audio only".local, symbol: "waveform", enabled: canRecord) { AppDelegate.shared.start(.audio) },
-            .item("Choose from a list…".local, symbol: "square.grid.2x2", enabled: canRecord) { AppDelegate.shared.start(.list) },
+            .header(String(localized: "Also record")),
+            .item(String(localized: "App…"), symbol: "app", enabled: canRecord) { AppDelegate.shared.start(.app) },
+            .item(String(localized: "iPhone/iPad…"), symbol: "iphone") { [weak self] in self?.model.showDevices = true },
+            .item(String(localized: "Audio only"), symbol: "waveform", enabled: canRecord) { AppDelegate.shared.start(.audio) },
+            .item(String(localized: "Choose from a list…"), symbol: "square.grid.2x2", enabled: canRecord) { AppDelegate.shared.start(.list) },
             .separator,
             toggle("Highlight cursor", "highlightMouse", "cursorarrow.rays"),
             .separator,
-            .item("Settings…".local, symbol: "gearshape", shortcut: "⌘,") {
+            .item(String(localized: "Settings…"), symbol: "gearshape", shortcut: "⌘,") {
                 AppDelegate.shared.closeAreaSelector()
                 AppDelegate.shared.openSettingPanel(fromAreaSelection: true)
             },
-            .item("Quit QuickerRecorder".local, symbol: "power", shortcut: "⌘Q") { NSApp.terminate(nil) },
+            .item(String(localized: "Quit QuickerRecorder"), symbol: "power", shortcut: "⌘Q") { NSApp.terminate(nil) },
         ]
     }
 }
@@ -148,10 +148,10 @@ enum DeviceMenus {
     }
 
     static func microphones() -> [ToolbarMenuEntry] {
-        guard let mics = micNames else { return [.item("Finding microphones…".local, enabled: false) {}] }
+        guard let mics = micNames else { return [.item(String(localized: "Finding microphones…"), enabled: false) {}] }
         let chosen = ud.string(forKey: "micDevice") ?? "default"
         let current = mics.contains(chosen) ? chosen : "default"
-        let systemDefault = String(format: "System default (%@)".local, defaultMicName ?? "none".local)
+        let systemDefault = String(format: String(localized: "System default (%@)"), defaultMicName ?? String(localized: "none"))
         return [.item(systemDefault, checked: current == "default") { ud.set("default", forKey: "micDevice") }]
             + mics.map { name in
                 .item(name, checked: name == current) { ud.set(name, forKey: "micDevice") }
@@ -159,8 +159,8 @@ enum DeviceMenus {
     }
 
     static func cameras() -> [ToolbarMenuEntry] {
-        guard let cameras = cameraNames else { return [.item("Finding cameras…".local, enabled: false) {}] }
-        guard !cameras.isEmpty else { return [.item("No cameras found".local, enabled: false) {}] }
+        guard let cameras = cameraNames else { return [.item(String(localized: "Finding cameras…"), enabled: false) {}] }
+        guard !cameras.isEmpty else { return [.item(String(localized: "No cameras found"), enabled: false) {}] }
         let chosen = ud.string(forKey: "cameraDevice") ?? ""
         let current = cameras.contains(chosen) ? chosen : cameras[0]
         return cameras.map { name in

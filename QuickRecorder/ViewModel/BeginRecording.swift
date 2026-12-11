@@ -110,7 +110,7 @@ extension AppDelegate {
         dash.level = .screenSaver
         dash.ignoresMouseEvents = true
         dash.isReleasedWhenClosed = false
-        dash.title = "Area Overlayer".local
+        dash.title = String(localized: "Area Overlayer")
         dash.identifier = .areaOutline
         dash.backgroundColor = .clear
         dash.contentView = NSHostingView(rootView: DashWindow())

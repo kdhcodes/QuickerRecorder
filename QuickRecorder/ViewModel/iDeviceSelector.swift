@@ -89,9 +89,9 @@ struct iDevicePopoverView: View {
                         .toggleStyle(.checkbox)
                     Spacer()
                     Picker("Preset", selection: $preset) {
-                        Text("Low".local).tag(AVCaptureSession.Preset.low)
-                        Text("Medium".local).tag(AVCaptureSession.Preset.medium)
-                        Text("High".local).tag(AVCaptureSession.Preset.high)
+                        Text(String(localized: "Low")).tag(AVCaptureSession.Preset.low)
+                        Text(String(localized: "Medium")).tag(AVCaptureSession.Preset.medium)
+                        Text(String(localized: "High")).tag(AVCaptureSession.Preset.high)
                     }
                     .pickerStyle(.menu)
                     .fixedSize()

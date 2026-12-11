@@ -41,7 +41,7 @@ struct BundleSelector: View {
                         }
                         .buttonStyle(.borderless)
                         .help("Remove")
-                        .accessibilityLabel(String(format: "Remove %@".local, app.name))
+                        .accessibilityLabel(String(format: String(localized: "Remove %@"), app.name))
                     }
                 }
                 HStack {

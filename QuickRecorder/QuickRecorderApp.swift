@@ -71,7 +71,7 @@ struct QuickRecorderApp: App {
             CommandGroup(replacing: .newItem) {}
             // The About panel holds the licence notices (see showAboutPanel).
             CommandGroup(replacing: .appInfo) {
-                Button(String(format: "About %@".local, Bundle.main.appName), action: showAboutPanel)
+                Button(String(format: String(localized: "About %@"), Bundle.main.appName), action: showAboutPanel)
             }
         }
     }
@@ -204,7 +204,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         let process = NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == Bundle.main.bundleIdentifier })
         if process.count > 1 {
             DispatchQueue.main.async {
-                let button = createAlert(title: "QuickerRecorder is Running".local, message: "Please do not run multiple instances!".local, button1: "Quit".local).runModal()
+                let button = createAlert(title: "QuickerRecorder is Running", message: "Please do not run multiple instances!", button1: "Quit").runModal()
                 if button == .alertFirstButtonReturn { NSApp.terminate(self) }
             }
         }
@@ -261,19 +261,19 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         statusBarItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         statusBarItem.button?.image = NSImage()
 
-        mousePointer.title = "Mouse Pointer".local
+        mousePointer.title = String(localized: "Mouse Pointer")
         mousePointer.level = .screenSaver
         mousePointer.ignoresMouseEvents = true
         mousePointer.isReleasedWhenClosed = false
         mousePointer.backgroundColor = NSColor.clear
         
-        screenMagnifier.title = "Screen Magnifier".local
+        screenMagnifier.title = String(localized: "Screen Magnifier")
         screenMagnifier.level = .floating
         screenMagnifier.ignoresMouseEvents = true
         screenMagnifier.isReleasedWhenClosed = false
         screenMagnifier.backgroundColor = NSColor.clear
         
-        camWindow.title = "Camera Overlayer".local
+        camWindow.title = String(localized: "Camera Overlayer")
         camWindow.identifier = .cameraOverlay
         // Above the area selector's overlay (.statusBar), so the camera can be dragged
         // into place while choosing the area.
@@ -283,21 +283,21 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         camWindow.backgroundColor = NSColor.clear
         camWindow.collectionBehavior = [.canJoinAllSpaces]
         
-        countdownPanel.title = "Countdown Panel".local
+        countdownPanel.title = String(localized: "Countdown Panel")
         countdownPanel.identifier = .countdown
         countdownPanel.level = .floating
         countdownPanel.isReleasedWhenClosed = false
         countdownPanel.isMovableByWindowBackground = false
         countdownPanel.backgroundColor = NSColor.clear
         
-        deviceWindow.title = "iDevice Overlayer".local
+        deviceWindow.title = String(localized: "iDevice Overlayer")
         deviceWindow.identifier = .deviceOverlay
         deviceWindow.level = .floating
         deviceWindow.isReleasedWhenClosed = false
         deviceWindow.isMovableByWindowBackground = true
         deviceWindow.backgroundColor = NSColor.clear
         
-        controlPanel.title = "Recording Controller".local
+        controlPanel.title = String(localized: "Recording Controller")
         controlPanel.isOpaque = false
         controlPanel.hasShadow = false
         controlPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
@@ -456,12 +456,13 @@ func process(path: String, arguments: [String]) -> String? {
     return output.trimmingCharacters(in: .newlines)
 }
 
-func createAlert(level: NSAlert.Style = .warning, title: String, message: String, button1: String, button2: String = "", width: Int? = nil) -> NSAlert {
+func createAlert(level: NSAlert.Style = .warning, title: LocalizedStringResource, message: LocalizedStringResource,
+                 button1: LocalizedStringResource, button2: LocalizedStringResource? = nil, width: Int? = nil) -> NSAlert {
     let alert = NSAlert()
-    alert.messageText = title.local
-    alert.informativeText = message.local
-    alert.addButton(withTitle: button1.local)
-    if button2 != "" { alert.addButton(withTitle: button2.local) }
+    alert.messageText = String(localized: title)
+    alert.informativeText = String(localized: message)
+    alert.addButton(withTitle: String(localized: button1))
+    if let button2 { alert.addButton(withTitle: String(localized: button2)) }
     alert.alertStyle = level
     if let width = width {
         alert.accessoryView = NSView(frame: NSMakeRect(0, 0, Double(width), 0))
@@ -479,7 +480,6 @@ extension Bundle {
 }
 
 extension String {
-    var local: String { return NSLocalizedString(self, comment: "") }
     var deletingPathExtension: String {
         return (self as NSString).deletingPathExtension
     }

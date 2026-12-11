@@ -77,8 +77,8 @@ struct AreaToolbar: View {
                 Button { model.overlay?.openMenu(.more) } label: { Image(systemName: "ellipsis") }
                     .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
                     .menuButtonFrame(.more, in: model)
-                    .accessibilityLabel("More".local)
-                    .help("More modes and options".local)
+                    .accessibilityLabel(String(localized: "More"))
+                    .help(String(localized: "More modes and options"))
                     .popover(isPresented: $model.showDevices, arrowEdge: .top) {
                         iDevicePopoverView(closePopover: { model.showDevices = false })
                     }
@@ -90,7 +90,7 @@ struct AreaToolbar: View {
                     .padding(.trailing, 4)
                     .frame(height: 36)
                     .contentShape(Rectangle())
-                    .help("Cancel (Esc)".local)
+                    .help(String(localized: "Cancel (Esc)"))
                 recordButton
             }
             .font(.system(size: 13))
@@ -103,12 +103,12 @@ struct AreaToolbar: View {
         .coordinateSpace(.named("toolbar"))
     }
 
-    private func modeButton(_ symbol: String, label: String, help: String, action: @escaping () -> Void) -> some View {
+    private func modeButton(_ symbol: String, label: LocalizedStringResource, help: LocalizedStringResource, action: @escaping () -> Void) -> some View {
         Button(action: action) { Image(systemName: symbol) }
             .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
             .disabled(!model.hasPermission)
-            .accessibilityLabel(label.local)
-            .help(help.local)
+            .accessibilityLabel(Text(label))
+            .help(Text(help))
     }
 
     /// Shown until Screen Recording access is granted; nothing can be recorded before.
@@ -147,7 +147,7 @@ struct AreaToolbar: View {
         .buttonStyle(.plain)
         .background(Capsule().fill(Color.primary.opacity(0.08)))
         .menuButtonFrame(.aspect, in: model)
-        .help("Aspect ratio".local)
+        .help(String(localized: "Aspect ratio"))
     }
 
     /// Empty until there's a box; typing a size then draws one, centred.
@@ -166,11 +166,11 @@ struct AreaToolbar: View {
         .frame(height: 36)
         .fixedSize()
         .background(Capsule().fill(Color.primary.opacity(0.08)))
-        .accessibilityLabel(label == "W" ? "Width".local : "Height".local)
+        .accessibilityLabel(label == "W" ? String(localized: "Width") : String(localized: "Height"))
     }
 
     /// The small chevron beside the mic and camera buttons that picks the device.
-    private func deviceMenu(_ label: String, _ menu: ToolbarMenu) -> some View {
+    private func deviceMenu(_ label: LocalizedStringResource, _ menu: ToolbarMenu) -> some View {
         Button { model.overlay?.openMenu(menu) } label: {
             Image(systemName: "chevron.up")
                 .font(.system(size: 9, weight: .semibold))
@@ -179,16 +179,16 @@ struct AreaToolbar: View {
         }
         .buttonStyle(.plain)
         .menuButtonFrame(menu, in: model)
-        .accessibilityLabel(label.local)
-        .help(label.local)
+        .accessibilityLabel(Text(label))
+        .help(Text(label))
     }
 
-    private func toggleButton(_ symbol: String, label: String, isOn: Binding<Bool>) -> some View {
+    private func toggleButton(_ symbol: String, label: LocalizedStringResource, isOn: Binding<Bool>) -> some View {
         Button { isOn.wrappedValue.toggle() } label: { Image(systemName: symbol) }
             .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15, isSelected: isOn.wrappedValue))
-            .accessibilityLabel(label.local)
-            .accessibilityValue(isOn.wrappedValue ? "On".local : "Off".local)
-            .help(label.local)
+            .accessibilityLabel(Text(label))
+            .accessibilityValue(isOn.wrappedValue ? Text("On") : Text("Off"))
+            .help(Text(label))
     }
 
     private var timerMenu: some View {
@@ -213,8 +213,8 @@ struct AreaToolbar: View {
         .buttonStyle(.plain)
         .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || options.stopAfter > 0 ? 0.15 : 0)))
         .menuButtonFrame(.timer, in: model)
-        .accessibilityLabel("Countdown and stop timer".local)
-        .help("Countdown and stop timer".local)
+        .accessibilityLabel(String(localized: "Countdown and stop timer"))
+        .help(String(localized: "Countdown and stop timer"))
     }
 
     private var recordButton: some View {
@@ -229,8 +229,8 @@ struct AreaToolbar: View {
         .buttonStyle(.plain)
         .disabled(!hasSelection || !model.hasPermission)
         .opacity(hasSelection && model.hasPermission ? 1 : 0.5)
-        .accessibilityLabel("Record".local)
-        .help("Record (Return)".local)
+        .accessibilityLabel(String(localized: "Record"))
+        .help(String(localized: "Record (Return)"))
     }
 }
 

@@ -12,7 +12,7 @@ import ScreenCaptureKit
 class selectScreen: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         SCContext.updateAvailableContent {
@@ -23,7 +23,7 @@ class selectScreen: NSScriptCommand {
                     index -= 1
                     closeAllWindow()
                     if index >= screens.count || index < 0 {
-                        createAlert(title: "Error".local, message: "Invalid screen number!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "Invalid screen number!", button1: "OK").runModal()
                         return
                     } else {
                         let screen = screens[index]
@@ -42,7 +42,7 @@ class selectScreen: NSScriptCommand {
 class selectArea: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         SCContext.updateAvailableContent {
@@ -60,7 +60,7 @@ class selectArea: NSScriptCommand {
 class selectApps: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         SCContext.updateAvailableContent {
@@ -68,7 +68,7 @@ class selectApps: NSScriptCommand {
                 closeAllWindow()
                 if let name = self.evaluatedArguments!["name"] as? String {
                     guard let app = SCContext.availableContent?.applications.first(where: { $0.applicationName == name }) else {
-                        createAlert(title: "Error".local, message: "No such application!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "No such application!", button1: "OK").runModal()
                         return
                     }
                     closeAllWindow()
@@ -87,12 +87,12 @@ class selectApps: NSScriptCommand {
                         }
                     }
                     if s.isEmpty {
-                        createAlert(title: "Error".local, message: "This application has no windows!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "This application has no windows!", button1: "OK").runModal()
                         return
                     }
                     if s.count != 1 {
                         AppDelegate.shared.showCapturePicker(.apps)
-                        createAlert(title: "Error".local, message: "This app exists in multiple screens, please select it manually!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "This app exists in multiple screens, please select it manually!", button1: "OK").runModal()
                     } else {
                         AppDelegate.shared.beginRecording(.apps([app], on: s.first!), useStopAfter: false)
                     }
@@ -109,7 +109,7 @@ class selectApps: NSScriptCommand {
 class selectWindows: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         SCContext.updateAvailableContent {
@@ -125,12 +125,12 @@ class selectWindows: NSScriptCommand {
                     }
                     closeAllWindow()
                     if windows.isEmpty {
-                        createAlert(title: "Error".local, message: "No such window!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "No such window!", button1: "OK").runModal()
                         return
                     }
                     if windows.count > 1 {
                         AppDelegate.shared.showCapturePicker(.windows)
-                        createAlert(title: "Error".local, message: "Duplicate window exists, please select it manually!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "Duplicate window exists, please select it manually!", button1: "OK").runModal()
                         return
                     }
                     let window = windows.first!
@@ -140,7 +140,7 @@ class selectWindows: NSScriptCommand {
                         if NSIntersectsRect(screen.frame, window.frame) { if !s.contains(screen) { s.append(screen) }}
                     }
                     if s.isEmpty {
-                        createAlert(title: "Error".local, message: "Unable to find the screen this window belongs to!".local, button1: "OK".local).runModal()
+                        createAlert(title: "Error", message: "Unable to find the screen this window belongs to!", button1: "OK").runModal()
                         return
                     }
                     // The countdown shows on the pointer's display if the window is on it.
@@ -159,7 +159,7 @@ class selectWindows: NSScriptCommand {
 class recordAudio: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         SCContext.updateAvailableContent {
@@ -180,7 +180,7 @@ class recordAudio: NSScriptCommand {
 class setPreferences: NSScriptCommand {
     override func performDefaultImplementation() -> Any? {
         if SCContext.stream != nil {
-            createAlert(title: "Error".local, message: "Already recording!".local, button1: "OK".local).runModal()
+            createAlert(title: "Error", message: "Already recording!", button1: "OK").runModal()
             return nil
         }
         if let hires = self.evaluatedArguments!["hires"] as? Bool { UserDefaults.standard.set(hires, forKey: "highRes") }

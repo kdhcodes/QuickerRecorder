@@ -97,7 +97,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         let length = SCContext.getRecordingLength()
         button.image = Self.capsuleImage(time: length, paused: SCContext.isPaused,
                                          canPause: SCContext.streamType != .idevice)
-        button.setAccessibilityLabel(String(format: (SCContext.isPaused ? "Recording paused, %@" : "Recording, %@").local, length))
+        button.setAccessibilityLabel(String(format: SCContext.isPaused ? String(localized: "Recording paused, %@") : String(localized: "Recording, %@"), length))
 
         if SCContext.autoStop != 0, let start = SCContext.startTime,
            Date.now.timeIntervalSince(start) / 60 >= Double(SCContext.autoStop) {
@@ -191,10 +191,10 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     private func accessibilityActions() -> [NSAccessibilityCustomAction] {
         var actions = [NSAccessibilityCustomAction]()
         if SCContext.streamType != .idevice {
-            actions.append(NSAccessibilityCustomAction(name: "Pause or resume recording".local) { [weak self] in self?.togglePause(); return true })
+            actions.append(NSAccessibilityCustomAction(name: String(localized: "Pause or resume recording")) { [weak self] in self?.togglePause(); return true })
         }
-        actions.append(NSAccessibilityCustomAction(name: "Stop recording".local) { [weak self] in self?.stop(); return true })
-        actions.append(NSAccessibilityCustomAction(name: "Show recording menu".local) { [weak self] in
+        actions.append(NSAccessibilityCustomAction(name: String(localized: "Stop recording")) { [weak self] in self?.stop(); return true })
+        actions.append(NSAccessibilityCustomAction(name: String(localized: "Show recording menu")) { [weak self] in
             guard let button = statusBarItem.button else { return false }
             self?.showMenu(from: button)
             return true
@@ -210,7 +210,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
         let header = NSMenuItem()
         let headerView = NSHostingView(rootView: RecordingMenuHeader(
-            title: String(format: (SCContext.isPaused ? "Paused · %@" : "Recording · %@").local, SCContext.getRecordingLength()),
+            title: String(format: SCContext.isPaused ? String(localized: "Paused · %@") : String(localized: "Recording · %@"), SCContext.getRecordingLength()),
             subtitle: Self.recordingSummary(for: type)))
         headerView.frame.size = headerView.fittingSize
         header.view = headerView
@@ -255,13 +255,13 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         menu.addItem(.separator())
 
         let discard = item("Discard recording…", symbol: "trash", action: #selector(discard))
-        discard.attributedTitle = NSAttributedString(string: "Discard recording…".local,
+        discard.attributedTitle = NSAttributedString(string: String(localized: "Discard recording…"),
                                                      attributes: [.foregroundColor: NSColor.systemRed, .font: NSFont.menuFont(ofSize: 0)])
         menu.addItem(discard)
     }
 
-    private func item(_ title: String, symbol: String, action: Selector?) -> NSMenuItem {
-        let item = NSMenuItem(title: title.local, action: action, keyEquivalent: "")
+    private func item(_ title: LocalizedStringResource, symbol: String, action: Selector?) -> NSMenuItem {
+        let item = NSMenuItem(title: String(localized: title), action: action, keyEquivalent: "")
         item.target = self
         item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
         return item
@@ -277,12 +277,12 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             submenu.addItem(entry)
         }
         if submenu.items.isEmpty {
-            let none = NSMenuItem(title: "No cameras found".local, action: nil, keyEquivalent: "")
+            let none = NSMenuItem(title: String(localized: "No cameras found"), action: nil, keyEquivalent: "")
             none.isEnabled = false
             submenu.addItem(none)
         } else if !SCContext.recordCam.isEmpty {
             submenu.addItem(.separator())
-            let hide = NSMenuItem(title: "Hide camera".local, action: #selector(hideCamera), keyEquivalent: "")
+            let hide = NSMenuItem(title: String(localized: "Hide camera"), action: #selector(hideCamera), keyEquivalent: "")
             hide.target = self
             submenu.addItem(hide)
         }
@@ -325,17 +325,17 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
     private func showIdleMenu(from button: NSStatusBarButton) {
         let menu = NSMenu()
-        let settings = NSMenuItem(title: "Settings…".local, action: #selector(openSettings), keyEquivalent: "")
+        let settings = NSMenuItem(title: String(localized: "Settings…"), action: #selector(openSettings), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
         if Updates.shared.isEnabled {
-            let updates = NSMenuItem(title: "Check for Updates…".local, action: #selector(checkForUpdates), keyEquivalent: "")
+            let updates = NSMenuItem(title: String(localized: "Check for Updates…"), action: #selector(checkForUpdates), keyEquivalent: "")
             updates.target = self
             updates.isEnabled = Updates.shared.canCheck
             menu.addItem(updates)
         }
         menu.addItem(.separator())
-        let quit = NSMenuItem(title: "Quit QuickerRecorder".local, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        let quit = NSMenuItem(title: String(localized: "Quit QuickerRecorder"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quit.target = NSApp
         menu.addItem(quit)
         button.highlight(true)
@@ -371,11 +371,11 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     @objc private func discard() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
-        alert.messageText = "Discard this recording?".local
-        alert.informativeText = "Recording stops and the file is deleted.".local
-        let discardButton = alert.addButton(withTitle: "Discard".local)
+        alert.messageText = String(localized: "Discard this recording?")
+        alert.informativeText = String(localized: "Recording stops and the file is deleted.")
+        let discardButton = alert.addButton(withTitle: String(localized: "Discard"))
         discardButton.hasDestructiveAction = true
-        alert.addButton(withTitle: "Keep Recording".local)
+        alert.addButton(withTitle: String(localized: "Keep Recording"))
         // The recording may have stopped while the alert was open.
         guard alert.runModal() == .alertFirstButtonReturn, SCContext.streamType != nil else { return }
         SCContext.discardRecording = true
@@ -468,8 +468,8 @@ struct RecordingHUD: View {
                     Image(systemName: state.isPaused ? "play.fill" : "pause.fill")
                 }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 13))
-                .accessibilityLabel(state.isPaused ? "Resume".local : "Pause".local)
-                .help(state.isPaused ? "Resume".local : "Pause".local)
+                .accessibilityLabel(state.isPaused ? String(localized: "Resume") : String(localized: "Pause"))
+                .help(state.isPaused ? String(localized: "Resume") : String(localized: "Pause"))
             }
             Button { RecordingStatusItem.shared.stop() } label: {
                 Image(systemName: "stop.fill")
@@ -480,8 +480,8 @@ struct RecordingHUD: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Stop".local)
-            .help("Stop".local)
+            .accessibilityLabel(String(localized: "Stop"))
+            .help(String(localized: "Stop"))
         }
         .padding(.leading, 16)
         .padding(.trailing, 6)

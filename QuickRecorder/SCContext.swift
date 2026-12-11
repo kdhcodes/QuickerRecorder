@@ -113,7 +113,7 @@ class SCContext {
                         self.updateAvailableContent() {_ in}
                     }
                 default:
-                    print("Error: failed to fetch available content: ".local, error.localizedDescription)
+                    print(String(localized: "Error: failed to fetch available content: "), error.localizedDescription)
                 }
                 completion(nil) // 在错误情况下返回 nil
                 return
@@ -123,7 +123,7 @@ class SCContext {
             if let displays = content?.displays, !displays.isEmpty {
                 completion(content) // 返回成功获取的 content
             } else {
-                print("There needs to be at least one display connected!".local)
+                print(String(localized: "There needs to be at least one display connected!"))
                 completion(nil) // 如果没有显示器连接，则返回 nil
             }
         }
@@ -134,12 +134,12 @@ class SCContext {
             if let error = error {
                 switch error {
                 case SCStreamError.userDeclined: requestPermissions()
-                default: print("Error: failed to fetch available content: ".local, error.localizedDescription)
+                default: print(String(localized: "Error: failed to fetch available content: "), error.localizedDescription)
                 }
                 return
             }
             availableContent = content
-            assert(availableContent?.displays.isEmpty != nil, "There needs to be at least one display connected!".local)
+            assert(availableContent?.displays.isEmpty != nil, String(localized: "There needs to be at least one display connected!"))
             completion()
         }
     }
@@ -152,10 +152,10 @@ class SCContext {
         return SCContext.availableContent!.windows.filter( {
             guard let title = $0.title else { return false }
             return $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier
-            && title != "Mouse Pointer".local
-            && title != "Screen Magnifier".local
-            && title != "Camera Overlayer".local
-            && title != "iDevice Overlayer".local
+            && title != String(localized: "Mouse Pointer")
+            && title != String(localized: "Screen Magnifier")
+            && title != String(localized: "Camera Overlayer")
+            && title != String(localized: "iDevice Overlayer")
         })
     }
     
@@ -219,7 +219,7 @@ class SCContext {
     static func getFilePath(capture: Bool = false) -> String {
         let dateFormatter = DateFormatter()
         dateFormatter.dateFormat = "y-MM-dd HH.mm.ss"
-        return ud.string(forKey: "saveDirectory")! + (capture ? "/Capturing at ".local : "/Recording at ".local) + dateFormatter.string(from: Date())
+        return ud.string(forKey: "saveDirectory")! + (capture ? String(localized: "/Capturing at ") : String(localized: "/Recording at ")) + dateFormatter.string(from: Date())
     }
     
     static func updateAudioSettings(format: String = ud.string(forKey: "audioFormat") ?? "", rate: Int = 48000) -> [String : Any] {
@@ -240,7 +240,7 @@ class SCContext {
             audioSettings[AVFormatIDKey] = ud.string(forKey: "videoFormat") != VideoFormat.mp4.rawValue ? kAudioFormatOpus : kAudioFormatMPEG4AAC
             audioSettings[AVEncoderBitRateKey] =  bitRate
         default:
-            assertionFailure("unknown audio format while setting audio settings: ".local + (ud.string(forKey: "audioFormat") ?? "[no defaults]".local))
+            assertionFailure(String(localized: "unknown audio format while setting audio settings: ") + (ud.string(forKey: "audioFormat") ?? String(localized: "[no defaults]")))
         }
         return audioSettings
     }
@@ -317,9 +317,9 @@ class SCContext {
         formatter.allowedUnits = [.minute, .second]
         formatter.zeroFormattingBehavior = .pad
         formatter.unitsStyle = .positional
-        if isPaused { return formatter.string(from: timePassed) ?? "Unknown".local }
+        if isPaused { return formatter.string(from: timePassed) ?? String(localized: "Unknown") }
         timePassed = Date.now.timeIntervalSince(startTime ?? Date.now)
-        return formatter.string(from: timePassed) ?? "Unknown".local
+        return formatter.string(from: timePassed) ?? String(localized: "Unknown")
     }
     
     static func pauseRecording() {
@@ -372,7 +372,7 @@ class SCContext {
                     // for a file nobody wanted.
                     if !discardIfRequested(filePath.url) {
                         let err = vW.error?.localizedDescription ?? "Unknow Error"
-                        showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
+                        showNotification(title: String(localized: "Failed to save file"), body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
                     }
                 } else {
                     if mixOnStop {
@@ -401,7 +401,7 @@ class SCContext {
                                         AppDelegate.shared.showTrimWindow(url: url)
                                     }
                                 } else {
-                                    showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
+                                    showNotification(title: String(localized: "Recording Completed"), body: String(format: String(localized: "File saved to: %@"), url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
                                 }
                             }
                         }
@@ -433,10 +433,10 @@ class SCContext {
                         try await m4a2mp3(inputUrl: sourcePath.url, outputUrl: outPutUrl)
                         try? fd.removeItem(atPath: sourcePath)
                         copyRecordingIfEnabled(outPutUrl)
-                        let body = String(format: "File saved to: %@".local, outPutUrl.path.removingPercentEncoding!)
-                        showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+                        let body = String(format: String(localized: "File saved to: %@"), outPutUrl.path.removingPercentEncoding!)
+                        showNotification(title: String(localized: "Recording Completed"), body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
                     } catch {
-                        showNotification(title: "Failed to save file".local, body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
+                        showNotification(title: String(localized: "Failed to save file"), body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
                     }
                 }
             } else {
@@ -506,8 +506,8 @@ class SCContext {
             if ud.bool(forKey: "trimAfterRecord") {
                 trimVideo()
             } else {
-                let body = String(format: "File saved to: %@".local, filePath)
-                showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+                let body = String(format: String(localized: "File saved to: %@"), filePath)
+                showNotification(title: String(localized: "Recording Completed"), body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
             }
         }
         
@@ -541,7 +541,7 @@ class SCContext {
         NSApp.closeWindows(.areaOutline)
         if ud.bool(forKey: "preventSleep") { SleepPreventer.shared.allowSleep() }
         updateStatusBar()
-        showNotification(title: "Recording couldn't start".local, body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
+        showNotification(title: String(localized: "Recording couldn't start"), body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
     }
 
     /// If "Discard recording…" was chosen, deletes the given files and returns true, so
@@ -596,8 +596,8 @@ class SCContext {
     static func finishSaving(_ url: URL) {
         copyRecordingIfEnabled(url)
         if !openTrimWindowIfEnabled(url) {
-            let body = String(format: "File saved to: %@".local, url.path)
-            showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+            let body = String(format: String(localized: "File saved to: %@"), url.path)
+            showNotification(title: String(localized: "Recording Completed"), body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
         }
     }
 
@@ -704,7 +704,7 @@ class SCContext {
     /// with the mixed file, or an error if it couldn't be mixed (e.g. the mic produced
     /// nothing, so there's only one track); the caller then keeps the recording as is.
     static func mixAudioTracks(videoURL: URL, completion: @escaping (Result<URL, Error>) -> Void) {
-        showNotification(title: "Still Processing".local, body: "Mixing audio track...".local, id: "quickrecorder.processing.\(UUID().uuidString)")
+        showNotification(title: String(localized: "Still Processing"), body: String(localized: "Mixing audio track..."), id: "quickrecorder.processing.\(UUID().uuidString)")
         Task {
             do { completion(.success(try await mixedAudio(videoURL))) }
             catch { completion(.failure(error)) }

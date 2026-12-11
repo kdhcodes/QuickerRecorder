@@ -606,14 +606,14 @@ class AudioPlayerManager: ObservableObject {
                 self.engine.stop()
                 self.setupAudioEngine()
                 
-                let title = "Recording Completed".local
-                var body = String(format: "File saved to: %@".local, url.path.removingPercentEncoding!)
+                let title = String(localized: "Recording Completed")
+                var body = String(format: String(localized: "File saved to: %@"), url.path.removingPercentEncoding!)
                 let id = "quickrecorder.completed.\(UUID().uuidString)"
                 
                 if saveAsMP3 {
                     let oldURL = url
                     let newURl = url.deletingLastPathComponent().appendingPathComponent(lastComp).deletingPathExtension().appendingPathExtension("mp3")
-                    body = String(format: "File saved to: %@".local, newURl.path.removingPercentEncoding!)
+                    body = String(format: String(localized: "File saved to: %@"), newURl.path.removingPercentEncoding!)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
                         Task {
                             do {
@@ -621,7 +621,7 @@ class AudioPlayerManager: ObservableObject {
                                 try? fd.removeItem(at: oldURL)
                                 onSaved?(newURl)
                             } catch {
-                                SCContext.showNotification(title: "Failed to save file".local, body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
+                                SCContext.showNotification(title: String(localized: "Failed to save file"), body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
                                 return
                             }
                         }
@@ -632,7 +632,7 @@ class AudioPlayerManager: ObservableObject {
                 
                 SCContext.showNotification(title: title, body: body, id: id)
             } catch {
-                SCContext.showNotification(title: "Failed to save file".local, body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
+                SCContext.showNotification(title: String(localized: "Failed to save file"), body: "\(error.localizedDescription)", id: "quickrecorder.error.\(UUID().uuidString)")
             }
             DispatchQueue.main.async { self.exporting = false }
         }
@@ -650,9 +650,9 @@ class AudioPlayerManager: ObservableObject {
         panel.isReleasedWhenClosed = true
         panel.nameFieldStringValue = defaultFileName
         panel.canCreateDirectories = true
-        panel.title = "Export Recording".local
+        panel.title = String(localized: "Export Recording")
         
-        let checkBox = NSButton(checkboxWithTitle: "Export as MP3".local, target: self, action: #selector(checkBoxToggled(_:)))
+        let checkBox = NSButton(checkboxWithTitle: String(localized: "Export as MP3"), target: self, action: #selector(checkBoxToggled(_:)))
         checkBox.state = exportMP3 ? .on : .off
         
         let accessoryView = NSView(frame: NSRect(x: 0, y: 0, width: checkBox.frame.width, height: checkBox.frame.height))

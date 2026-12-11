@@ -21,12 +21,12 @@ enum SettingsSection: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: return "General".local
-        case .recording: return "Recording".local
-        case .video: return "Video & Output".local
-        case .audio: return "Audio".local
-        case .shortcuts: return "Shortcuts".local
-        case .excluded: return "Excluded Apps".local
+        case .general: return String(localized: "General")
+        case .recording: return String(localized: "Recording")
+        case .video: return String(localized: "Video & Output")
+        case .audio: return String(localized: "Audio")
+        case .shortcuts: return String(localized: "Shortcuts")
+        case .excluded: return String(localized: "Excluded Apps")
         }
     }
 
@@ -208,7 +208,7 @@ struct GeneralSettings: View {
             Section("Saving") {
                 LabeledContent("Output folder") {
                     HStack {
-                        Text(usesTempFolder ? "Temporary folder".local : (saveDirectory ?? "").lastPathComponent)
+                        Text(usesTempFolder ? String(localized: "Temporary folder") : (saveDirectory ?? "").lastPathComponent)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.middle)
@@ -234,7 +234,7 @@ struct GeneralSettings: View {
         .safeAreaInset(edge: .bottom) {
             // The About panel carries the AGPL notices; this reaches it when the app has
             // no Dock icon (and so no menu bar of its own).
-            Button(String(format: "About %@".local, Bundle.main.appName), action: showAboutPanel)
+            Button(String(format: String(localized: "About %@"), Bundle.main.appName), action: showAboutPanel)
                 .buttonStyle(.borderless)
                 .controlSize(.small)
                 .foregroundStyle(.secondary)
@@ -296,8 +296,8 @@ struct RecordingSettings: View {
                 Toggle("Record microphone to main track", isOn: $remuxAudio)
                     .help("Off: the microphone is kept as its own track (shown separately in the trim window).")
                 Picker("Microphone", selection: $micDevice) {
-                    Text(String(format: "System default (%@)".local,
-                                AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local)).tag("default")
+                    Text(String(format: String(localized: "System default (%@)"),
+                                AVCaptureDevice.default(for: .audio)?.localizedName ?? String(localized: "none"))).tag("default")
                     ForEach(mics, id: \.uniqueID) { Text($0.localizedName).tag($0.localizedName) }
                 }
             }
@@ -320,7 +320,7 @@ struct RecordingSettings: View {
                     .help("Hides the clock, Wi-Fi, Bluetooth, volume and other system icons in the menu bar.")
                 Toggle("Exclude QuickerRecorder's own windows", isOn: $hideSelf)
                 Stepper(value: $poSafeDelay, in: 0...99) {
-                    LabeledContent("Presenter Overlay delay", value: String(format: "%d s".local, poSafeDelay))
+                    LabeledContent("Presenter Overlay delay", value: String(format: String(localized: "%d s"), poSafeDelay))
                 }
                 .help("If turning on Presenter Overlay makes recording fail, increase this.")
             }
@@ -463,8 +463,8 @@ struct ShortcutSettings: View {
         }
     }
 
-    private func shortcut(_ title: String, _ name: KeyboardShortcuts.Name) -> some View {
-        LabeledContent(title.local) { KeyboardShortcuts.Recorder("", name: name) }
+    private func shortcut(_ title: LocalizedStringResource, _ name: KeyboardShortcuts.Name) -> some View {
+        LabeledContent { KeyboardShortcuts.Recorder("", name: name) } label: { Text(title) }
     }
 }
 
@@ -496,19 +496,19 @@ func showAboutPanel() {
     func plain(_ text: String) -> NSAttributedString { NSAttributedString(string: text, attributes: base) }
 
     let credits = NSMutableAttributedString()
-    credits.append(plain("QuickerRecorder is a modified version of ".local))
+    credits.append(plain(String(localized: "QuickerRecorder is a modified version of ")))
     credits.append(link("QuickRecorder", "https://github.com/lihaoyun6/QuickRecorder"))
-    credits.append(plain(" by lihaoyun6.\n\n".local))
-    credits.append(plain("It is free software, licensed under the ".local))
-    credits.append(link("GNU Affero General Public License v3.0".local, "https://www.gnu.org/licenses/agpl-3.0.html"))
-    credits.append(plain(". It comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law.".local))
+    credits.append(plain(String(localized: " by lihaoyun6.\n\n")))
+    credits.append(plain(String(localized: "It is free software, licensed under the ")))
+    credits.append(link(String(localized: "GNU Affero General Public License v3.0"), "https://www.gnu.org/licenses/agpl-3.0.html"))
+    credits.append(plain(String(localized: ". It comes with ABSOLUTELY NO WARRANTY, to the extent permitted by law.")))
 
     NSApp.activate(ignoringOtherApps: true)
     NSApp.orderFrontStandardAboutPanel(options: [
         .applicationName: Bundle.main.appName,
         .credits: credits,
         // Replaces the inherited "All rights reserved" (Info.plist), which contradicts the licence.
-        NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): "Copyright © 2024 lihaoyun6 and contributors".local,
+        NSApplication.AboutPanelOptionKey(rawValue: "Copyright"): String(localized: "Copyright © 2024 lihaoyun6 and contributors"),
     ])
 }
 

@@ -41,7 +41,7 @@ extension AppDelegate {
         if fd.fileExists(atPath: outputPath, isDirectory: &isDirectory) {
             if !isDirectory.boolValue {
                 SCContext.streamType = nil
-                _ = createAlert(title: "Failed to Record".local, message: "The output path is a file instead of a folder!".local, button1: "OK").runModal()
+                _ = createAlert(title: "Failed to Record", message: "The output path is a file instead of a folder!", button1: "OK").runModal()
                 return
             }
         } else {
@@ -49,7 +49,7 @@ extension AppDelegate {
                 try fd.createDirectory(atPath: outputPath, withIntermediateDirectories: true, attributes: nil)
             } catch {
                 SCContext.streamType = nil
-                _ = createAlert(title: "Failed to Record".local, message: "Unable to create output folder!".local, button1: "OK").runModal()
+                _ = createAlert(title: "Failed to Record", message: "Unable to create output folder!", button1: "OK").runModal()
                 return
             }
         }
@@ -87,8 +87,8 @@ extension AppDelegate {
             $0.owningApplication?.bundleIdentifier == "com.apple.finder"
             && $0.title == "" && $0.frame == screen.frame })
         let controlCenterWindow = SCContext.availableContent!.applications.filter({ $0.bundleIdentifier == "com.apple.controlcenter" })
-        let mouseWindow = SCContext.availableContent!.windows.filter({ $0.title == "Mouse Pointer".local && $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier })
-        let camLayer = SCContext.availableContent!.windows.filter({ $0.title == "Camera Overlayer".local && $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier })
+        let mouseWindow = SCContext.availableContent!.windows.filter({ $0.title == String(localized: "Mouse Pointer") && $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier })
+        let camLayer = SCContext.availableContent!.windows.filter({ $0.title == String(localized: "Camera Overlayer") && $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier })
         var appBlackList = [String]()
         if let savedData = ud.data(forKey: "hiddenApps"),
            let decodedApps = try? JSONDecoder().decode([AppInfo].self, from: savedData) {
@@ -270,7 +270,7 @@ extension AppDelegate {
             case AudioFormat.alac.rawValue: fileEnding = "m4a"
             case AudioFormat.flac.rawValue: fileEnding = "flac"; fileType = .caf
             case AudioFormat.opus.rawValue: fileEnding = "ogg"; fileType = .caf
-            default: assertionFailure("loaded unknown audio format: ".local + fileEnding)
+            default: assertionFailure(String(localized: "loaded unknown audio format: ") + fileEnding)
         }
         let path = SCContext.getFilePath()
         if SCContext.micRequested && SCContext.streamType == .systemaudio {
@@ -327,7 +327,7 @@ extension AppDelegate {
         switch fileEnding {
             case VideoFormat.mov.rawValue: fileType = AVFileType.mov
             case VideoFormat.mp4.rawValue: fileType = AVFileType.mp4
-            default: assertionFailure("loaded unknown video format".local)
+            default: assertionFailure(String(localized: "loaded unknown video format"))
         }
 
         SCContext.mixOnStop = remuxAudio && SCContext.micRequested && recordWinSound
@@ -572,7 +572,7 @@ extension AppDelegate {
                 if SCContext.startTime == nil { SCContext.startTime = Date.now }
                 guard let samples = SampleBuffer.asPCMBuffer else { return }
                 do { try SCContext.audioFile?.write(from: samples) }
-                catch { assertionFailure("audio file writing issue".local) }
+                catch { assertionFailure(String(localized: "audio file writing issue")) }
             } else {
                 if SCContext.lastPTS == nil { return }
                 if SCContext.awInput.isReadyForMoreMediaData { SCContext.awInput.append(SCContext.offsetForPauses(SampleBuffer)) }
@@ -580,13 +580,13 @@ extension AppDelegate {
         case .microphone:
             break
         @unknown default:
-            assertionFailure("unknown stream type".local)
+            assertionFailure(String(localized: "unknown stream type"))
         }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) { // stream error
-        print("closing stream with error:\n".local, error,
-              "\nthis might be due to the window closing or the user stopping from the sonoma ui".local)
+        print(String(localized: "closing stream with error:\n"), error,
+              String(localized: "\nthis might be due to the window closing or the user stopping from the sonoma ui"))
         DispatchQueue.main.async {
             SCContext.stream = nil
             SCContext.stopRecording()

@@ -15,12 +15,12 @@ import SwiftUI
 import ScreenCaptureKit
 import QuickerRecorderCore
 
-let areaSelectorTitle = "Area Selector".local
+let areaSelectorTitle = String(localized: "Area Selector")
 
 // MARK: - Model
 
 extension AreaAspect {
-    var title: String { self == .free ? "Free".local : rawValue }
+    var title: String { self == .free ? String(localized: "Free") : rawValue }
 }
 
 /// State shared by one display's overlay and its toolbar.

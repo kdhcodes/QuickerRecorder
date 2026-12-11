@@ -166,9 +166,9 @@ final class TrimModel: ObservableObject {
         parts.append(Self.format(duration, tenths: false))
         let audioTracks = (try? await asset.loadTracks(withMediaType: .audio)) ?? []
         switch audioTracks.count {
-        case 0: parts.append("No audio".local)
-        case 1: parts.append("Audio".local)
-        default: parts.append("Mic + System audio".local)
+        case 0: parts.append(String(localized: "No audio"))
+        case 1: parts.append(String(localized: "Audio"))
+        default: parts.append(String(localized: "Mic + System audio"))
         }
         subtitle = parts.joined(separator: " · ")
 
@@ -206,10 +206,10 @@ final class TrimModel: ObservableObject {
             return result
         }
         if tracks.count >= 2 {
-            return [Waveform(label: "Microphone".local, color: .blue, levels: levels[1] ?? []),
-                    Waveform(label: "System".local, color: .purple, levels: levels[0] ?? [])]
+            return [Waveform(label: String(localized: "Microphone"), color: .blue, levels: levels[1] ?? []),
+                    Waveform(label: String(localized: "System"), color: .purple, levels: levels[0] ?? [])]
         }
-        return tracks.isEmpty ? [] : [Waveform(label: "Audio".local, color: .blue, levels: levels[0] ?? [])]
+        return tracks.isEmpty ? [] : [Waveform(label: String(localized: "Audio"), color: .blue, levels: levels[0] ?? [])]
     }
 
     /// Peak level per bucket (0...1, square-root scaled so quiet speech still shows).
@@ -311,7 +311,7 @@ final class TrimModel: ObservableObject {
             window?.close()
             return
         }
-        busy = "Saving…".local
+        busy = String(localized: "Saving…")
         Task { @MainActor in
             let temporary = url.deletingLastPathComponent()
                 .appendingPathComponent(".\(UUID().uuidString).\(url.pathExtension)")
@@ -325,7 +325,7 @@ final class TrimModel: ObservableObject {
                 try? fd.removeItem(at: temporary)
                 player.replaceCurrentItem(with: AVPlayerItem(asset: AVURLAsset(url: url)))
                 busy = nil
-                showError("Couldn't save the trimmed recording.".local, error)
+                showError(String(localized: "Couldn't save the trimmed recording."), error)
             }
         }
     }
@@ -339,7 +339,7 @@ final class TrimModel: ObservableObject {
         if let type = UTType(filenameExtension: url.pathExtension) { panel.allowedContentTypes = [type] }
         panel.beginSheetModal(for: window) { [weak self] response in
             guard let self, response == .OK, let destination = panel.url else { return }
-            busy = "Saving…".local
+            busy = String(localized: "Saving…")
             Task { @MainActor in
                 do {
                     if fd.fileExists(atPath: destination.path) { try fd.removeItem(at: destination) }
@@ -352,7 +352,7 @@ final class TrimModel: ObservableObject {
                     self.window?.close()
                 } catch {
                     self.busy = nil
-                    self.showError("Couldn't save the recording.".local, error)
+                    self.showError(String(localized: "Couldn't save the recording."), error)
                 }
             }
         }
@@ -367,7 +367,7 @@ final class TrimModel: ObservableObject {
             showCopied()
             return
         }
-        busy = "Copying…".local
+        busy = String(localized: "Copying…")
         Task { @MainActor in
             do {
                 let copyURL = try await exportKeptRangeToTemporaryFile()
@@ -375,7 +375,7 @@ final class TrimModel: ObservableObject {
                 clipboard = .trimmed
                 showCopied()
             } catch {
-                showError("Couldn't copy the trimmed clip.".local, error)
+                showError(String(localized: "Couldn't copy the trimmed clip."), error)
             }
             busy = nil
         }
@@ -392,7 +392,7 @@ final class TrimModel: ObservableObject {
     /// Shares the kept range (the whole file if it isn't trimmed).
     func share() {
         guard busy == nil else { return }
-        busy = isTrimmed ? "Preparing…".local : nil
+        busy = isTrimmed ? String(localized: "Preparing…") : nil
         Task { @MainActor in
             do {
                 let item = isTrimmed ? try await exportKeptRangeToTemporaryFile() : url
@@ -401,7 +401,7 @@ final class TrimModel: ObservableObject {
                 NSSharingServicePicker(items: [item]).show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
             } catch {
                 busy = nil
-                showError("Couldn't prepare the clip for sharing.".local, error)
+                showError(String(localized: "Couldn't prepare the clip for sharing."), error)
             }
         }
     }
@@ -537,13 +537,13 @@ struct TrimView: View {
                     .contentTransition(.symbolEffect(.replace))
             }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
-                .accessibilityLabel(model.justCopied ? "Copied".local : "Copy".local)
-                .help(model.isTrimmed ? "Copy the trimmed clip".local : "Copy the recording".local)
+                .accessibilityLabel(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"))
+                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
             Button(action: model.share) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
                 .background(ShareAnchor(model: model))
-                .accessibilityLabel("Share".local)
-                .help("Share".local)
+                .accessibilityLabel(String(localized: "Share"))
+                .help(String(localized: "Share"))
         }
         .disabled(model.busy != nil)
         .padding(.trailing, 16)
@@ -554,8 +554,8 @@ struct TrimView: View {
         HStack(spacing: 10) {
             Button(action: model.togglePlay) { Image(systemName: model.isPlaying ? "pause.fill" : "play.fill") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 14))
-                .accessibilityLabel(model.isPlaying ? "Pause".local : "Play".local)
-                .help("Play or pause (Space)".local)
+                .accessibilityLabel(model.isPlaying ? String(localized: "Pause") : String(localized: "Play"))
+                .help(String(localized: "Play or pause (Space)"))
             Text(TrimModel.format(model.current))
                 .font(.system(size: 14, weight: .semibold))
                 .monospacedDigit()
@@ -566,8 +566,8 @@ struct TrimView: View {
             Spacer()
             Button(action: model.toggleMute) { Image(systemName: model.isMuted ? "speaker.slash" : "speaker.wave.2") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 13, isSelected: model.isMuted))
-                .accessibilityLabel(model.isMuted ? "Unmute".local : "Mute".local)
-                .help(model.isMuted ? "Unmute".local : "Mute".local)
+                .accessibilityLabel(model.isMuted ? String(localized: "Unmute") : String(localized: "Mute"))
+                .help(model.isMuted ? String(localized: "Unmute") : String(localized: "Mute"))
         }
     }
 
@@ -580,7 +580,7 @@ struct TrimView: View {
                 }
                 .buttonStyle(.plain)
                 .foregroundStyle(Color(nsColor: .systemRed))
-                .help("Move to Trash (⌘⌫)".local)
+                .help(String(localized: "Move to Trash (⌘⌫)"))
                 Spacer()
                 if let busy = model.busy {
                     HStack(spacing: 6) {
@@ -598,7 +598,7 @@ struct TrimView: View {
                 Button("Save", action: model.save)
                     .buttonStyle(.glassProminent)
                     .controlSize(.large)
-                    .help("Trim, replace the recording and copy it (Return)".local)
+                    .help(String(localized: "Trim, replace the recording and copy it (Return)"))
             }
             .disabled(model.busy != nil)
             .padding(.horizontal, 20)
@@ -670,7 +670,7 @@ struct TrimTimeline: View {
                     model.player.pause()
                     model.seek(to: time(for: value.location.x, inner: inner))
                 })
-                .accessibilityLabel("Playhead".local)
+                .accessibilityLabel(String(localized: "Playhead"))
             }
             .coordinateSpace(name: space)
         }
@@ -715,9 +715,9 @@ struct TrimTimeline: View {
                 let seconds = time(for: edge, inner: inner)
                 if leading { model.setStart(seconds) } else { model.setEnd(seconds) }
             })
-            .accessibilityLabel(leading ? "Trim start".local : "Trim end".local)
+            .accessibilityLabel(leading ? String(localized: "Trim start") : String(localized: "Trim end"))
             .accessibilityValue(TrimModel.format(leading ? model.keepStart : model.keepEnd))
-            .help(leading ? "Drag to set where the clip starts (I)".local : "Drag to set where the clip ends (O)".local)
+            .help(leading ? String(localized: "Drag to set where the clip starts (I)") : String(localized: "Drag to set where the clip ends (O)"))
     }
 
     /// Position in the timeline of a time: from the left handle's inner edge (the
@@ -757,7 +757,7 @@ struct WaveformView: View {
                 context.fill(Path(roundedRect: rect, cornerRadius: 1), with: .color(waveform.color.opacity(inRange ? 1 : 0.3)))
             }
         }
-        .accessibilityLabel(String(format: "%@ waveform".local, waveform.label))
+        .accessibilityLabel(String(format: String(localized: "%@ waveform"), waveform.label))
     }
 }
 
