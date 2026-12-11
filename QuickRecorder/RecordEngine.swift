@@ -19,7 +19,7 @@ extension AppDelegate {
         // One recording at a time: start actions that refresh content first (hotkeys) can
         // both get here before either has set streamType.
         guard SCContext.streamType == nil else { return }
-        cancelReturnsToLauncher = false
+        cancelReturnsToAreaSelection = false
         // Decided now: AppleScript changes the setting only around this call.
         SCContext.micRequested = recordMic
         SCContext.mixOnStop = false

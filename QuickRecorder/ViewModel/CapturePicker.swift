@@ -4,7 +4,7 @@
 //
 //  One picker for windows, apps and displays (docs/design-handoff, screen 02). It
 //  replaces QuickRecorder's three separate selectors. The quick way to record one
-//  window is the launcher's Window mode (hover and click); this is for choosing from a
+//  window is the area toolbar's Window button (hover and click); this is for choosing from a
 //  list, several windows at once, apps and specific displays.
 //
 
@@ -229,15 +229,15 @@ final class CapturePickerModel: ObservableObject {
     }
 
     func back() {
-        cancelReturnsToLauncher = false
+        cancelReturnsToAreaSelection = false
         window?.close()
-        AppDelegate.shared.showLauncher()
+        AppDelegate.shared.showAreaSelectorFollowingMouse()
     }
 
-    /// Esc: closes the picker, back to the launcher if it was opened from there.
+    /// Esc: closes the picker, back to area selection if it was opened from there.
     func cancel() {
         window?.close()
-        AppDelegate.shared.returnToLauncherIfCancelled()
+        AppDelegate.shared.returnToAreaSelectionIfCancelled()
     }
 }
 
@@ -309,7 +309,7 @@ struct CapturePickerView: View {
             Button(action: model.back) { Image(systemName: "chevron.left") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 13))
                 .accessibilityLabel("Back".local)
-                .help("Back to the launcher".local)
+                .help("Back to area selection".local)
             Text(model.tab.heading)
                 .font(.system(size: 15, weight: .semibold))
             Spacer()

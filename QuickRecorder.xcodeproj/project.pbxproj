@@ -9,7 +9,7 @@
 /* Begin PBXBuildFile section */
 		C6C6F3AD946FD0880ABAB7FC /* CapturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E24C70139FE4902316F9993 /* CapturePicker.swift */; };
 		A1C0FFEE0000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* AppIcon.icon */; };
-		27FC90B52E52E8CF9A7F9327 /* Launcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F5DCFE07D1F29E9FC3593F /* Launcher.swift */; };
+		27FC90B52E52E8CF9A7F9327 /* CaptureModes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78F5DCFE07D1F29E9FC3593F /* CaptureModes.swift */; };
 		251777E17F4D5A78246EFC40 /* Windows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4200FF7DDD7E446A75558509 /* Windows.swift */; };
 		9A9E2CFD2E8F3E42A37978AF /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D4872B584A0DB6D175E3603 /* Glass.swift */; };
 		184506CE2C69213400AFDA45 /* MatrixColorSelector in Frameworks */ = {isa = PBXBuildFile; productRef = 184506CD2C69213400AFDA45 /* MatrixColorSelector */; };
@@ -45,7 +45,7 @@
 /* Begin PBXFileReference section */
 		8E24C70139FE4902316F9993 /* CapturePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePicker.swift; sourceTree = "<group>"; };
 		A1C0FFEE0000000000000001 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
-		78F5DCFE07D1F29E9FC3593F /* Launcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Launcher.swift; sourceTree = "<group>"; };
+		78F5DCFE07D1F29E9FC3593F /* CaptureModes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureModes.swift; sourceTree = "<group>"; };
 		4200FF7DDD7E446A75558509 /* Windows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Windows.swift; sourceTree = "<group>"; };
 		3D4872B584A0DB6D175E3603 /* Glass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Glass.swift; sourceTree = "<group>"; };
 		184CAEC62BDCCC2300D61D57 /* AVContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AVContext.swift; sourceTree = "<group>"; };
@@ -170,7 +170,7 @@
 			isa = PBXGroup;
 			children = (
 				8E24C70139FE4902316F9993 /* CapturePicker.swift */,
-				78F5DCFE07D1F29E9FC3593F /* Launcher.swift */,
+				78F5DCFE07D1F29E9FC3593F /* CaptureModes.swift */,
 				18D3BDFE2BCE5E4B006CFFC0 /* StatusBar.swift */,
 				18FEBDAF2BD2C0D1003F09BC /* SettingsView.swift */,
 				18F1A0E12BD3E4C000DB102C /* AreaSelector.swift */,
@@ -276,7 +276,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C6C6F3AD946FD0880ABAB7FC /* CapturePicker.swift in Sources */,
-				27FC90B52E52E8CF9A7F9327 /* Launcher.swift in Sources */,
+				27FC90B52E52E8CF9A7F9327 /* CaptureModes.swift in Sources */,
 				251777E17F4D5A78246EFC40 /* Windows.swift in Sources */,
 				9A9E2CFD2E8F3E42A37978AF /* Glass.swift in Sources */,
 				189BD5ED2BDE971B0056D06C /* VideoEditor.swift in Sources */,

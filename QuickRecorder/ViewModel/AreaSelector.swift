@@ -59,6 +59,12 @@ final class AreaSelectionModel: ObservableObject {
     }
     /// "Stop after" minutes for this recording (0 = off), like the old timer popover.
     @Published var autoStop = 0
+    /// The iPhone/iPad device list, a popover on the More button.
+    @Published var showDevices = false
+    @Published var hasPermission = scPerm
+    /// Whether the permission line is part of the toolbar: only when it opened without
+    /// access. (The toolbar is measured once, and the line's space takes clicks.)
+    let showsPermissionLine = !scPerm
     weak var overlay: ScreenshotOverlayView?
 }
 
@@ -76,6 +82,10 @@ struct AreaToolbar: View {
 
     var body: some View {
         VStack(spacing: 10) {
+            if model.showsPermissionLine {
+                // Once granted, hidden but kept in the layout: the toolbar is measured once.
+                permissionLine.opacity(model.hasPermission ? 0 : 1)
+            }
             HStack(spacing: 8) {
                 aspectMenu
                 sizeField("W", value: model.rect.map { Int($0.width) }) { model.overlay?.setSize(width: CGFloat($0), height: nil) }
@@ -95,10 +105,22 @@ struct AreaToolbar: View {
                     deviceMenu("Choose camera") { DeviceMenus.cameras() }
                 }
                 timerMenu
-                Button { model.overlay?.switchToWindowPicking() } label: { Image(systemName: "macwindow") }
+
+                Divider().frame(height: 26).padding(.horizontal, 2)
+
+                modeButton("macwindow", label: "Record a window", help: "Record a window: click the window to record") {
+                    AppDelegate.shared.start(.window)
+                }
+                modeButton("viewfinder", label: "Record full screen", help: "Record a whole display") {
+                    AppDelegate.shared.start(.display)
+                }
+                Button { model.overlay?.showMoreMenu() } label: { Image(systemName: "ellipsis") }
                     .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
-                    .accessibilityLabel("Record a window instead".local)
-                    .help("Record a window instead: click the window to record".local)
+                    .accessibilityLabel("More".local)
+                    .help("More modes and options".local)
+                    .popover(isPresented: $model.showDevices, arrowEdge: .top) {
+                        iDevicePopoverView(closePopover: { model.showDevices = false })
+                    }
 
                 Spacer(minLength: 4)
 
@@ -112,11 +134,41 @@ struct AreaToolbar: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)
-            .frame(width: 672, height: 60) // room for a "10s" countdown label beside the timer
+            .frame(width: 772, height: 60) // room for a "10s" countdown label beside the timer
             .glassCapsule()
         }
         .padding(12) // room for the glass shadow
         .fixedSize()
+    }
+
+    private func modeButton(_ symbol: String, label: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
+            .disabled(!model.hasPermission)
+            .accessibilityLabel(label.local)
+            .help(help.local)
+    }
+
+    /// Shown until Screen Recording access is granted; nothing can be recorded before.
+    private var permissionLine: some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lock.fill").foregroundStyle(.secondary)
+            Text("Screen Recording permission needed")
+            Button("Grant Access…") {
+                // Fetching shareable content triggers the system prompt, or the app's own
+                // "open System Settings" alert if access was declined before.
+                scPerm = SCContext.updateAvailableContentSync() != nil
+                model.hasPermission = scPerm
+            }
+            .buttonStyle(.glass)
+            .controlSize(.small)
+        }
+        .font(.system(size: 12))
+        .padding(.leading, 12)
+        .padding(.trailing, 6)
+        .frame(height: 32)
+        .glassCapsule()
+        .allowsHitTesting(!model.hasPermission)
     }
 
     private var aspectMenu: some View {
@@ -217,7 +269,7 @@ struct AreaToolbar: View {
     }
 
     private var recordButton: some View {
-        // The launcher's record button, smaller.
+        // A red record button, as in the design handoff's launcher.
         Button { model.overlay?.record() } label: {
             ZStack {
                 Circle().fill(Color(nsColor: .systemRed)).frame(width: 40, height: 40)
@@ -226,8 +278,8 @@ struct AreaToolbar: View {
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .disabled(!hasSelection)
-        .opacity(hasSelection ? 1 : 0.5)
+        .disabled(!hasSelection || !model.hasPermission)
+        .opacity(hasSelection && model.hasPermission ? 1 : 0.5)
         .accessibilityLabel("Record".local)
         .help("Record (Return)".local)
     }
@@ -432,18 +484,17 @@ class ScreenshotOverlayView: NSView {
         }
     }
 
-    /// Keeps the toolbar where the launcher bar sits (bottom centre of the display, just
-    /// above the Dock), so it replaces the launcher instead of following the box. The
-    /// size badge sits above the selection's top-left corner.
+    /// Keeps the toolbar at the bottom centre of the display, just above the Dock,
+    /// rather than following the box. The size badge sits above the selection's
+    /// top-left corner.
     private func layoutAccessories() {
         guard let toolbarHost, let badgeHost else { return }
         toolbarHost.isHidden = !isActive
         let margin: CGFloat = 16
         let toolbarSize = self.toolbarSize ?? toolbarHost.fittingSize
         if self.toolbarSize == nil, toolbarSize.height > 0 { self.toolbarSize = toolbarSize }
-        // Centred on where the launcher bar sits: its 84pt capsule's bottom edge is 80pt
-        // above the visible frame's bottom (see AppDelegate.showLauncher). The toolbar's
-        // capsule is 60pt, inside 12pt of padding.
+        // The capsule (60pt, inside 12pt of padding) is centred 122pt above the visible
+        // frame's bottom, where the old launcher bar sat.
         let visibleBottom = window?.screen.map { $0.visibleFrame.minY - $0.frame.minY } ?? 0
         var origin = NSPoint(x: bounds.midX - toolbarSize.width / 2,
                              y: visibleBottom + 80 + (84 - 60) / 2 - 12)
@@ -631,11 +682,56 @@ class ScreenshotOverlayView: NSView {
 
     // MARK: Toolbar actions
 
+    /// The More menu: the less common modes, two switches, Settings and Quit.
+    func showMoreMenu() {
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let canRecord = model.hasPermission
+        menu.addItem(.sectionHeader(title: "Also record".local))
+        func mode(_ title: String, _ symbol: String, enabled: Bool = canRecord, _ action: @escaping () -> Void) {
+            let item = ActionMenuItem(title: title.local, handler: action)
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.isEnabled = enabled
+            menu.addItem(item)
+        }
+        mode("App…", "app") { AppDelegate.shared.start(.app) }
+        mode("iPhone/iPad…", "iphone", enabled: true) { [weak self] in
+            // After this menu has closed, or the popover doesn't show.
+            DispatchQueue.main.async { self?.model.showDevices = true }
+        }
+        mode("Audio only", "waveform") { AppDelegate.shared.start(.audio) }
+        mode("Choose from a list…", "square.grid.2x2") { AppDelegate.shared.start(.list) }
+        menu.addItem(.separator())
+        func toggle(_ title: String, _ key: String, _ symbol: String, after: (() -> Void)? = nil) {
+            let on = ud.bool(forKey: key)
+            let item = ActionMenuItem(title: title.local) { ud.set(!on, forKey: key); after?() }
+            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+            item.state = on ? .on : .off
+            menu.addItem(item)
+        }
+        toggle("System audio", "recordWinSound", "speaker.wave.2")
+        toggle("Highlight cursor", "highlightMouse", "cursorarrow.rays")
+        menu.addItem(.separator())
+        let settings = ActionMenuItem(title: "Settings…".local) {
+            AppDelegate.shared.closeAreaSelector()
+            AppDelegate.shared.openSettingPanel()
+        }
+        settings.keyEquivalent = ","
+        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
+        menu.addItem(settings)
+        let quit = NSMenuItem(title: "Quit QuickerRecorder".local, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        quit.target = NSApp
+        quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
+        menu.addItem(quit)
+        popUpAboveToolbar(menu, atX: NSEvent.mouseLocation.x)
+    }
+
     /// Opens a menu just above the toolbar's capsule, starting at the pointer.
     func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) {
         guard let window else { return }
-        // The capsule's top edge: the toolbar view has 12pt of padding around it.
-        let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.maxY - 12), to: nil)).y
+        // The capsule's top edge: 12pt of padding below it, and it's 60pt tall (the
+        // permission line, if any, is above it).
+        let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.minY + 12 + 60), to: nil)).y
         menu.popUp(positioning: nil, at: NSPoint(x: screenX - 14, y: top + menu.size.height + 6), in: nil)
     }
 
@@ -686,15 +782,6 @@ class ScreenshotOverlayView: NSView {
 
     func cancel() {
         AppDelegate.shared.closeAreaSelector()
-        AppDelegate.shared.returnToLauncherIfCancelled()
-    }
-
-    func switchToWindowPicking() {
-        // Esc while picking still goes back to the launcher if that's where this began.
-        let toLauncher = cancelReturnsToLauncher
-        AppDelegate.shared.closeAreaSelector()
-        WindowHighlighter.shared.registerMouseMonitor(mode: 1)
-        cancelReturnsToLauncher = toLauncher
     }
 
     func record() {
@@ -718,7 +805,7 @@ class ScreenshotOverlayView: NSView {
     private func record(_ area: NSRect, on display: SCDisplay, screen: NSScreen) {
         SCContext.screenArea = area
         let autoStop = model.autoStop
-        cancelReturnsToLauncher = false
+        cancelReturnsToAreaSelection = false
         AppDelegate.shared.closeAreaSelector()
         closeAllWindow()
 

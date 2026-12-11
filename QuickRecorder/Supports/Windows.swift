@@ -3,7 +3,7 @@
 //  QuickerRecorder
 //
 //  Window helpers and the countdown panel, moved out of the old ContentView.swift
-//  when the main panel was replaced by the launcher.
+//  when the main panel was replaced.
 //
 
 import SwiftUI
@@ -58,7 +58,7 @@ extension AppDelegate {
     /// meanwhile (and again on Record if it isn't there yet).
     func showAreaSelectorFollowingMouse() {
         closeAreaSelector()
-        cancelReturnsToLauncher = false
+        cancelReturnsToAreaSelection = false
         showAreaSelector()
         SCContext.updateAvailableContent {}
     }

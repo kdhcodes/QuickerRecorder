@@ -33,8 +33,8 @@ func updateStatusBar() {
 }
 
 /// The menu bar item.
-/// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens the
-///   launcher, a right-click (or Control-click) a menu with Settings and Quit.
+/// - Idle: the template glyph, shown only if "showMenubar" is on; a click opens area
+///   selection, a right-click (or Control-click) a menu with Settings and Quit.
 /// - Recording: one red capsule, [❚❚ ■ | ● 00:12]. Clicking pause or stop does that;
 ///   clicking the time opens the recording menu. It's a single image on a plain status
 ///   item button, with the click's position deciding what it does: a SwiftUI view hosted
@@ -327,7 +327,10 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
     // MARK: Actions
 
-    @objc private func openLauncher() { AppDelegate.shared.showLauncher() }
+    @objc private func openAreaSelection() {
+        guard SCContext.streamType == nil else { return }
+        AppDelegate.shared.showAreaSelectorFollowingMouse()
+    }
 
     @objc private func idleClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
@@ -336,7 +339,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showIdleMenu(from: sender)
         } else {
-            openLauncher()
+            openAreaSelection()
         }
     }
 

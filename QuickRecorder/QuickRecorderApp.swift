@@ -19,11 +19,9 @@ let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
-/// Set when a mode was started from the launcher, so
-/// cancelling it (Esc, Cancel) goes back to the launcher instead of closing everything.
-var cancelReturnsToLauncher = false
-/// Settings was opened from the launcher, so Esc in it goes back there.
-var settingsReturnsToLauncher = false
+/// Set when a mode was started from the area selector's toolbar, so cancelling it
+/// (Esc, Cancel) goes back to area selection instead of closing everything.
+var cancelReturnsToAreaSelection = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -201,7 +199,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
             showTrimWindow(url: url)
-            closeMainWindow()
         }
     }
     
@@ -320,9 +317,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         controlPanel.isMovableByWindowBackground = true
         
         
-        KeyboardShortcuts.onKeyDown(for: .showPanel) {
-            if SCContext.stream == nil { self.showLauncher() }
-        }
         KeyboardShortcuts.onKeyDown(for: .saveFrame) { if SCContext.stream != nil { SCContext.saveFrame = true }}
         KeyboardShortcuts.onKeyDown(for: .screenMagnifier) { if SCContext.stream != nil { SCContext.isMagnifierEnabled.toggle() }}
         KeyboardShortcuts.onKeyDown(for: .stop) { RecordingStatusItem.shared.stop() }
@@ -359,9 +353,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
         installCameraPreviewObservers()
-        // Opening the app shows area selection or the launcher, whatever the Dock and
-        // menu bar settings: with both off there's otherwise no way in. A login launch
-        // stays quiet if there's somewhere to open it from later.
+        // Opening the app shows area selection, whatever the Dock and menu bar
+        // settings: with both off there's otherwise no way in. A login launch stays
+        // quiet if there's somewhere to open it from later.
         if !launchedAtLogin || (!showOnDock && !showMenubar) {
             _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
         }
@@ -372,16 +366,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             let w1 = NSApp.windows.filter({ !$0.title.contains("Item-0") && !$0.title.isEmpty && $0.isVisible })
             let w2 = w1.filter({ !$0.title.contains(".qma") })
             if (!w1.isEmpty && w2.isEmpty) || w1.isEmpty {
-                // Area selection has its own shortcut, so opening the app shows the launcher.
-                showLauncher()
+                // Area selection is the app's home; its toolbar starts the other modes.
+                showAreaSelectorFollowingMouse()
             }
         }
         return false
     }
     
-    /// - Parameter fromLauncher: Esc in Settings then goes back to the launcher.
-    func openSettingPanel(fromLauncher: Bool = false) {
-        settingsReturnsToLauncher = fromLauncher
+    func openSettingPanel() {
         NSApp.activate(ignoringOtherApps: true)
         // Settings remembers where it was; bring it to the display you're working on
         // before it shows. The first time it's created, SettingsWindowHook does this.
@@ -414,12 +406,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         override var canBecomeKey: Bool {
             return true
         }
-    }
-}
-
-func closeMainWindow() {
-    for w in NSApp.windows.filter({ $0.title == "QuickRecorder".local }) {
-        w.close()
     }
 }
 

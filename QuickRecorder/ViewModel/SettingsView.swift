@@ -115,14 +115,12 @@ struct SettingsView: View {
     }
 }
 
-/// Esc closes the Settings window (and goes back to the launcher if it was opened from
-/// there), unless a text field, the search field or a shortcut recorder is being
-/// edited (the field editor is first responder then), where Esc keeps its usual
-/// meaning. A shortcut recorder that's recording consumes Esc itself.
+/// Esc closes the Settings window, unless a text field, the search field or a shortcut
+/// recorder is being edited (the field editor is first responder then), where Esc keeps
+/// its usual meaning. A shortcut recorder that's recording consumes Esc itself.
 private struct SettingsWindowHook: NSViewRepresentable {
     final class HookView: NSView {
         private var monitor: Any?
-        private var closeObserver: NSObjectProtocol?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -139,12 +137,6 @@ private struct SettingsWindowHook: NSViewRepresentable {
                     window.alphaValue = 1
                 }
             }
-            // However Settings closes, the next opening decides where Esc goes.
-            if closeObserver == nil {
-                closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-                    DispatchQueue.main.async { settingsReturnsToLauncher = false }
-                }
-            }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let window = self?.window, event.window === window,
                       event.keyCode == 53, // Esc
@@ -153,17 +145,13 @@ private struct SettingsWindowHook: NSViewRepresentable {
                       !(window.firstResponder is NSText),
                       !(window.firstResponder is KeyboardShortcuts.RecorderCocoa)
                 else { return event }
-                let backToLauncher = settingsReturnsToLauncher
                 window.performClose(nil)
-                // Opened from the launcher: like Esc everywhere else, go back to it.
-                if backToLauncher && SCContext.streamType == nil { AppDelegate.shared.showLauncher() }
                 return nil
             }
         }
 
         deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
-            if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         }
     }
 
@@ -448,7 +436,6 @@ struct ShortcutSettings: View {
     var body: some View {
         Form {
             Section {
-                shortcut("Show launcher", .showPanel)
                 shortcut("Select area to record", .startWithArea)
                 shortcut("Record current screen", .startWithScreen)
                 shortcut("Record frontmost window", .startWithWindow)
@@ -519,8 +506,8 @@ func showAboutPanel() {
 /// Without "Keep in Dock when idle" the app is an accessory (no Dock icon, not in ⌘-Tab).
 /// While one of its ordinary windows is open (Settings, a trim window, the capture
 /// picker, a player) it's a regular app, so it can be found in the Dock and app switcher;
-/// it goes back to accessory when the last one closes. Panels and overlays (launcher,
-/// area selector, highlight covers, camera, countdown, recording controls) don't count.
+/// it goes back to accessory when the last one closes. Panels and overlays (area
+/// selector, highlight covers, camera, countdown, recording controls) don't count.
 /// Driven by window notifications, so individual windows don't need to know about it.
 final class DockPolicy {
     static let shared = DockPolicy()
@@ -618,7 +605,6 @@ extension KeyboardShortcuts.Name {
     static let saveFrame = Self("saveFrame")
     static let pauseResume = Self("pauseResume")
     static let stop = Self("stop")
-    static let showPanel = Self("showPanel")
 }
 
 extension AppDelegate {

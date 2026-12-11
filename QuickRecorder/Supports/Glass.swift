@@ -10,7 +10,7 @@
 import SwiftUI
 
 extension View {
-    /// Glass in a capsule: the launcher bar, overlay toolbars and caption pills.
+    /// Glass in a capsule: overlay toolbars and caption pills.
     func glassCapsule() -> some View {
         glassEffect(.regular, in: .capsule)
     }
