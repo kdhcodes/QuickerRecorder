@@ -18,7 +18,17 @@ extension AppDelegate {
             let session = AVCaptureSession()
             guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
                 print("Failed to set up camera")
-                DispatchQueue.main.async { SCContext.requestCameraPermission() }
+                DispatchQueue.main.async {
+                    // Closed or switched to another camera while this one was failing.
+                    guard SCContext.recordCam == device.localizedName else { return }
+                    // No camera is showing, so the menu and the toolbar's camera toggle
+                    // shouldn't say there is. Turning the toggle off also stops the preview
+                    // from retrying when the permission alert closes, which would show the
+                    // alert again; turning it back on tries again.
+                    SCContext.recordCam = ""
+                    ud.set(false, forKey: "cameraOverlay")
+                    SCContext.requestCameraPermission()
+                }
                 return
             }
             session.addInput(input)
