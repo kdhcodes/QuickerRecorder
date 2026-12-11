@@ -57,8 +57,6 @@ final class AreaSelectionModel: ObservableObject {
     @Published var aspect = AreaAspect(rawValue: ud.string(forKey: "areaAspect") ?? "") ?? .free {
         didSet { ud.set(aspect.rawValue, forKey: "areaAspect") }
     }
-    /// "Stop after" minutes for this recording (0 = off), like the old timer popover.
-    @Published var autoStop = 0
     /// The iPhone/iPad device list, a popover on the More button.
     @Published var showDevices = false
     @Published var hasPermission = scPerm
@@ -98,6 +96,7 @@ struct AreaToolbar: View {
     @AppStorage("recordWinSound") private var recordWinSound = true
     @AppStorage("cameraOverlay")  private var cameraOverlay = false
     @AppStorage("countdown")      private var countdown = 0
+    @ObservedObject private var options = RecordingOptions.shared
 
     private var hasSelection: Bool { model.rect != nil }
 
@@ -272,7 +271,7 @@ struct AreaToolbar: View {
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || model.autoStop > 0 ? 0.15 : 0)))
+        .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || options.stopAfter > 0 ? 0.15 : 0)))
         .menuButtonFrame(.timer, in: model)
         .accessibilityLabel("Countdown and stop timer".local)
         .help("Countdown and stop timer".local)
@@ -789,8 +788,8 @@ class ScreenshotOverlayView: NSView {
         }
         entries.append(.header("Stop after".local))
         entries += [0, 1, 5, 10, 15, 30, 60].map { minutes in
-            .item(minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes), checked: minutes == model.autoStop) { [weak self] in
-                self?.model.autoStop = minutes
+            .item(minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes), checked: minutes == RecordingOptions.shared.stopAfter) {
+                RecordingOptions.shared.stopAfter = minutes
             }
         }
         return entries
@@ -874,41 +873,16 @@ class ScreenshotOverlayView: NSView {
         guard let area = selectionRect, area.width >= 1, area.height >= 1, let screen = window?.screen
         else { NSSound.beep(); return }
         if let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID }) {
-            record(area, on: display, screen: screen)
+            AppDelegate.shared.beginRecording(.area(area, on: display))
             return
         }
         // The selector opens before the shareable content has been fetched; fetch it now.
         SCContext.updateAvailableContent {
-            DispatchQueue.main.async { [weak self] in
-                guard let self, let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
+            DispatchQueue.main.async {
+                guard let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
                 else { NSSound.beep(); return }
-                self.record(area, on: display, screen: screen)
+                AppDelegate.shared.beginRecording(.area(area, on: display))
             }
-        }
-    }
-
-    private func record(_ area: NSRect, on display: SCDisplay, screen: NSScreen) {
-        SCContext.screenArea = area
-        let autoStop = model.autoStop
-        cancelReturnsToAreaSelection = false
-        AppDelegate.shared.closeAreaSelector()
-        closeAllWindow()
-
-        let frame = NSRect(x: Int(area.origin.x + screen.frame.minX - 4),
-                           y: Int(area.origin.y + screen.frame.minY - 4),
-                           width: Int(area.width + 8), height: Int(area.height + 8))
-        let dash = NSWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        dash.hasShadow = false
-        dash.level = .screenSaver
-        dash.ignoresMouseEvents = true
-        dash.isReleasedWhenClosed = false
-        dash.title = "Area Overlayer".local
-        dash.backgroundColor = .clear
-        dash.contentView = NSHostingView(rootView: DashWindow())
-        dash.orderFront(nil)
-        AppDelegate.shared.createCountdownPanel(screen: display) {
-            SCContext.autoStop = autoStop
-            AppDelegate.shared.prepRecord(type: "area", screens: display, windows: nil, applications: nil)
         }
     }
 }

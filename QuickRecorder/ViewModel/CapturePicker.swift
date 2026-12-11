@@ -85,7 +85,6 @@ final class CapturePickerModel: ObservableObject {
     @Published var selectedWindows = [CGWindowID]()   // in the order picked
     @Published var selectedApps = [pid_t]()
     @Published var selectedDisplay: CGDirectDisplayID?
-    @Published var autoStop = 0
     weak var window: NSWindow?
 
     init(tab: CapturePickerTab) {
@@ -190,17 +189,11 @@ final class CapturePickerModel: ObservableObject {
     // MARK: Recording
 
     func record() {
-        let delegate = AppDelegate.shared
-        let autoStop = autoStop
         switch tab {
         case .windows:
             let chosen = selectedWindows.compactMap { id in windows.first(where: { $0.windowID == id }) }
             guard let first = chosen.first, let display = display(containing: first.frame) else { NSSound.beep(); return }
-            closeAllWindow()
-            delegate.createCountdownPanel(screen: display) {
-                SCContext.autoStop = autoStop
-                delegate.prepRecord(type: chosen.count < 2 ? "window" : "windows", screens: display, windows: chosen, applications: nil)
-            }
+            AppDelegate.shared.beginRecording(.windows(chosen, on: display))
         case .apps:
             let chosen = selectedApps.compactMap { pid in apps.first(where: { $0.processID == pid }) }
             // Recorded on the display holding most of the chosen apps' windows.
@@ -208,18 +201,10 @@ final class CapturePickerModel: ObservableObject {
             guard !chosen.isEmpty, let display = displays.max(by: { a, b in
                 frames.filter { $0.intersects(a.frame) }.count < frames.filter { $0.intersects(b.frame) }.count
             }) ?? SCContext.getSCDisplayWithMouse() else { NSSound.beep(); return }
-            closeAllWindow()
-            delegate.createCountdownPanel(screen: display) {
-                SCContext.autoStop = autoStop
-                delegate.prepRecord(type: "application", screens: display, windows: nil, applications: chosen)
-            }
+            AppDelegate.shared.beginRecording(.apps(chosen, on: display))
         case .displays:
             guard let id = selectedDisplay, let display = displays.first(where: { $0.displayID == id }) else { NSSound.beep(); return }
-            closeAllWindow()
-            delegate.createCountdownPanel(screen: display) {
-                SCContext.autoStop = autoStop
-                delegate.prepRecord(type: "display", screens: display, windows: nil, applications: nil)
-            }
+            AppDelegate.shared.beginRecording(.display(display))
         }
     }
 
@@ -260,6 +245,7 @@ struct CapturePickerView: View {
     @AppStorage("recordWinSound") private var recordWinSound = true
     @AppStorage("cameraOverlay")  private var cameraOverlay = false
     @AppStorage("countdown")      private var countdown = 0
+    @ObservedObject private var options = RecordingOptions.shared
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 16), count: 4)
 
@@ -464,7 +450,7 @@ struct CapturePickerView: View {
                 Text("10 seconds").tag(10)
             }
             .pickerStyle(.inline)
-            Picker("Stop after", selection: $model.autoStop) {
+            Picker("Stop after", selection: $options.stopAfter) {
                 Text("Don't stop").tag(0)
                 ForEach([1, 5, 10, 15, 30, 60], id: \.self) { Text(String(format: "%d min".local, $0)).tag($0) }
             }

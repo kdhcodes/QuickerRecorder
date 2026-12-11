@@ -48,13 +48,7 @@ struct HighlightMask: View {
                 return
             }
             started = true
-            cancelReturnsToAreaSelection = false
-            WindowHighlighter.shared.stopMouseMonitor()
-            closeAllWindow()
-            AppDelegate.shared.createCountdownPanel(screen: display) {
-                SCContext.autoStop = 0
-                AppDelegate.shared.prepRecord(type: "window", screens: display, windows: [window], applications: nil)
-            }
+            AppDelegate.shared.beginRecording(.windows([window], on: display))
         }
     }
 }

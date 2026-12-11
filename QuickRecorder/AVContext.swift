@@ -138,6 +138,7 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
         if SCContext.captureSession?.isRunning == true { SCContext.captureSession.stopRunning() }
         if SCContext.previewSession?.isRunning == true { SCContext.previewSession.stopRunning() }
         SCContext.streamType = nil
+        SCContext.autoStop = 0
         SCContext.startTime = nil
         DispatchQueue.main.async {
             controlPanel.close()

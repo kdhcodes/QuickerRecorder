@@ -42,9 +42,7 @@ extension AppDelegate {
                         return
                     }
                     guard let display = SCContext.getSCDisplayWithMouse() else { return }
-                    self.createCountdownPanel(screen: display) {
-                        self.prepRecord(type: "display", screens: display, windows: nil, applications: nil)
-                    }
+                    self.beginRecording(.display(display))
                 }
             }
         case .app:
@@ -54,10 +52,7 @@ extension AppDelegate {
             showCapturePicker(.windows)
             cancelReturnsToAreaSelection = true
         case .audio:
-            guard let display = SCContext.getSCDisplayWithMouse() else { return }
-            createCountdownPanel(screen: display) {
-                self.prepRecord(type: "audio", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil)
-            }
+            beginRecording(.audio)
         }
     }
 
@@ -180,10 +175,7 @@ final class DisplayPicker {
             return
         }
         stop()
-        cancelReturnsToAreaSelection = false
-        AppDelegate.shared.createCountdownPanel(screen: display) {
-            AppDelegate.shared.prepRecord(type: "display", screens: display, windows: nil, applications: nil)
-        }
+        AppDelegate.shared.beginRecording(.display(display))
     }
 
     func cancel() {

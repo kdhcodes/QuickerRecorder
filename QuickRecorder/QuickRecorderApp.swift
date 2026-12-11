@@ -328,12 +328,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         KeyboardShortcuts.onKeyDown(for: .startWithAudio) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
-            withFreshContent { self.prepRecord(type: "audio", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true) }
+            withFreshContent { self.beginRecording(.audio, countdown: false) }
         }
         KeyboardShortcuts.onKeyDown(for: .startWithScreen) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
-            withFreshContent { self.prepRecord(type: "display", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true) }
+            withFreshContent {
+                guard let display = SCContext.getSCDisplayWithMouse() else { return }
+                self.beginRecording(.display(display), countdown: false)
+            }
         }
         KeyboardShortcuts.onKeyDown(for: .startWithArea) { [self] in
             if SCContext.streamType != nil { return }
@@ -346,7 +349,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
             withFreshContent {
                 guard let pid, let scWindow = SCContext.getWindows().first(where: { $0.owningApplication?.processID == pid && $0.title != "" && $0.isOnScreen }) else { return }
-                self.prepRecord(type: "window", screens: SCContext.getSCDisplayWithMouse(), windows: [scWindow], applications: nil, fastStart: true)
+                guard let display = SCContext.getSCDisplayWithMouse() else { return }
+                self.beginRecording(.windows([scWindow], on: display), countdown: false)
             }
         }
         updateStatusBar()

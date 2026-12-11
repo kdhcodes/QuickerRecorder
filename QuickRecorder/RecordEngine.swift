@@ -15,11 +15,12 @@ import VideoToolbox
 import AECAudioStream
 
 extension AppDelegate {
-    @objc func prepRecord(type: String, screens: SCDisplay?, windows: [SCWindow]?, applications: [SCRunningApplication]?, fastStart: Bool = false) {
+    /// Sets up and starts a recording. Call `beginRecording` rather than this: it handles
+    /// the countdown and Stop after.
+    @objc func prepRecord(type: String, screens: SCDisplay?, windows: [SCWindow]?, applications: [SCRunningApplication]?) {
         // One recording at a time: start actions that refresh content first (hotkeys) can
         // both get here before either has set streamType.
         guard SCContext.streamType == nil else { return }
-        cancelReturnsToAreaSelection = false
         // Decided now: AppleScript changes the setting only around this call.
         SCContext.micRequested = recordMic
         SCContext.mixOnStop = false
@@ -138,10 +139,10 @@ extension AppDelegate {
             SCContext.filter = SCContentFilter(display: screen, excludingApplications: [], exceptingWindows: [])
             prepareAudioRecording()
         }
-        Task { await record(filter: SCContext.filter!, fastStart: fastStart) }
+        Task { await record(filter: SCContext.filter!) }
     }
 
-    func record(filter: SCContentFilter, fastStart: Bool = true) async {
+    func record(filter: SCContentFilter) async {
         SCContext.timeOffset = CMTimeMake(value: 0, timescale: 0)
         SCContext.isPaused = false
         SCContext.micMuted = false
@@ -193,11 +194,7 @@ extension AppDelegate {
                 conf.height = conf.height * (highRes == 2 ? Int(pointPixelScaleOld) : 1)
             }
             
-            if fastStart{
-                conf.showsCursor = false
-            } else{
-                conf.showsCursor = showMouse
-            }
+            conf.showsCursor = showMouse
                     
 
             if background.rawValue != BackgroundType.wallpaper.rawValue { conf.backgroundColor = SCContext.getBackgroundColor() }
@@ -220,7 +217,7 @@ extension AppDelegate {
         }
         
         if #available(macOS 13, *) {
-            conf.capturesAudio = recordWinSound || fastStart || audioOnly
+            conf.capturesAudio = recordWinSound || audioOnly
             conf.sampleRate = 48000
             conf.channelCount = 2
         }

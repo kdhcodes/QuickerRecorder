@@ -27,9 +27,7 @@ class selectScreen: NSScriptCommand {
                         return
                     } else {
                         let screen = screens[index]
-                        AppDelegate.shared.createCountdownPanel(screen: screen) {
-                            AppDelegate.shared.prepRecord(type: "display", screens: screen, windows: nil, applications: nil)
-                        }
+                        AppDelegate.shared.beginRecording(.display(screen))
                     }
                 } else {
                     closeAllWindow()
@@ -96,9 +94,7 @@ class selectApps: NSScriptCommand {
                         AppDelegate.shared.showCapturePicker(.apps)
                         createAlert(title: "Error".local, message: "This app exists in multiple screens, please select it manually!".local, button1: "OK".local).runModal()
                     } else {
-                        AppDelegate.shared.createCountdownPanel(screen: s.first!) {
-                            AppDelegate.shared.prepRecord(type: "application", screens: s.first!, windows: nil, applications: [app])
-                        }
+                        AppDelegate.shared.beginRecording(.apps([app], on: s.first!))
                     }
                 } else {
                     closeAllWindow()
@@ -147,17 +143,9 @@ class selectWindows: NSScriptCommand {
                         createAlert(title: "Error".local, message: "Unable to find the screen this window belongs to!".local, button1: "OK".local).runModal()
                         return
                     }
-                    if let display = SCContext.getSCDisplayWithMouse() {
-                        if s.contains(display) {
-                            AppDelegate.shared.createCountdownPanel(screen: display) {
-                                AppDelegate.shared.prepRecord(type: "window" , screens: s.first!, windows: [window], applications: nil)
-                            }
-                        } else {
-                            AppDelegate.shared.createCountdownPanel(screen: s.first!) {
-                                AppDelegate.shared.prepRecord(type: "window" , screens: s.first!, windows: [window], applications: nil)
-                            }
-                        }
-                    }
+                    // The countdown shows on the pointer's display if the window is on it.
+                    let pointer = SCContext.getSCDisplayWithMouse()
+                    AppDelegate.shared.beginRecording(.windows([window], on: pointer.flatMap { s.contains($0) ? $0 : nil } ?? s.first!))
                 } else {
                     closeAllWindow()
                     AppDelegate.shared.showCapturePicker(.windows)
@@ -180,8 +168,8 @@ class recordAudio: NSScriptCommand {
                 if let mic = self.evaluatedArguments!["mic"] as? Bool {
                     UserDefaults.standard.set(mic, forKey: "recordMic")
                 }
-                closeAllWindow()
-                AppDelegate.shared.prepRecord(type: "audio", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil)
+                // No countdown, so the mic setting is read before it's put back.
+                AppDelegate.shared.beginRecording(.audio, countdown: false)
                 UserDefaults.standard.set(m, forKey: "recordMic")
             }
         }
