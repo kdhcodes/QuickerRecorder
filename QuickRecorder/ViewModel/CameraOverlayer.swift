@@ -16,8 +16,13 @@ extension AppDelegate {
     func startCameraOverlayer(size: NSSize = NSSize(width: 212, height: 212)) {
         guard let screen = SCContext.getScreenWithMouse() else { return }
         camWindow.contentView = NSHostingView(rootView: SwiftCameraView(type: .camera))
-        let frame = NSRect(x: screen.visibleFrame.minX + 24, y: screen.visibleFrame.minY + 24,
+        var frame = NSRect(x: screen.visibleFrame.minX + 24, y: screen.visibleFrame.minY + 24,
                            width: size.width, height: size.height)
+        // Wherever it was last dragged to, if that's still on a screen.
+        if let saved = ud.string(forKey: "cameraOverlayFrame").map(NSRectFromString),
+           NSScreen.screens.contains(where: { $0.frame.intersects(saved) }) {
+            frame = saved
+        }
         camWindow.setFrame(frame, display: true)
         camWindow.isOpaque = false
         camWindow.hasShadow = false

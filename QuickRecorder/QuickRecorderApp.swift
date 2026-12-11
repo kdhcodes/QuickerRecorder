@@ -275,7 +275,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         screenMagnifier.backgroundColor = NSColor.clear
         
         camWindow.title = "Camera Overlayer".local
-        camWindow.level = .floating
+        // Above the area selector's overlay (.statusBar), so the camera can be dragged
+        // into place while choosing the area.
+        camWindow.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
         camWindow.isReleasedWhenClosed = false
         camWindow.isMovableByWindowBackground = true
         camWindow.backgroundColor = NSColor.clear
@@ -342,6 +344,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
+        installCameraPreviewObservers()
         if showOnDock { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true) }
     }
     
@@ -397,9 +400,12 @@ func closeMainWindow() {
 }
 
 func closeAllWindow(except: String = "") {
+    // The camera overlay is left alone: it's previewed before recording and carries on
+    // into it (see AppDelegate.updateCameraPreview); recording's stop closes it.
     for w in NSApp.windows.filter({
         $0.title != "Item-0" && $0.title != ""
         && !$0.title.lowercased().contains(".qma")
+        && $0.title != "Camera Overlayer".local
         && !$0.title.contains(except) }) { w.close() }
 }
 

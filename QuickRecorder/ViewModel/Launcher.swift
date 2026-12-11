@@ -244,6 +244,14 @@ struct LauncherMoreMenu: View {
                 }
             }
             .disabled(cameras.isEmpty)
+            .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
+            .onChange(of: cameraDevice) { _, _ in
+                // Switch the preview to the newly chosen camera.
+                if !SCContext.recordCam.isEmpty && SCContext.streamType == nil {
+                    AppDelegate.shared.closeCameraOverlay()
+                    AppDelegate.shared.updateCameraPreview()
+                }
+            }
             switchRow("Highlight cursor", symbol: "cursorarrow.rays", isOn: $highlightMouse)
 
             Divider().padding(.vertical, 6)
@@ -391,6 +399,7 @@ extension AppDelegate {
         PopoverState.shared.isShowing = false
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
+        updateCameraPreview()
     }
 
     /// Starts a launcher mode, as its Record button does. iPhone/iPad is handled by the
@@ -431,16 +440,55 @@ extension AppDelegate {
         }
     }
 
-    /// Starts the camera overlay when recording begins, if the launcher's "Camera
-    /// overlay" switch is on and the mode supports it. Uses the camera chosen in the
-    /// launcher, or the first one.
+    /// When recording begins: keeps the camera preview if one is open, or starts the
+    /// camera if "Camera overlay" is on. Closes it for modes that can't show it.
     func startCameraOverlayIfEnabled() {
-        guard ud.bool(forKey: "cameraOverlay"), SCContext.recordCam.isEmpty,
-              let type = SCContext.streamType, ![.systemaudio, .idevice, .window].contains(type) else { return }
+        guard let type = SCContext.streamType else { return }
+        if [.systemaudio, .idevice, .window].contains(type) {
+            if !SCContext.recordCam.isEmpty { closeCameraOverlay() }
+            return
+        }
+        guard ud.bool(forKey: "cameraOverlay"), SCContext.recordCam.isEmpty else { return }
+        openChosenCamera()
+    }
+
+    /// The camera preview while getting ready to record: open while the launcher, area
+    /// selector, app picker or countdown is showing and "Camera overlay" is on, so the
+    /// camera can be checked and dragged into place first. Recording keeps it open.
+    func updateCameraPreview() {
+        guard SCContext.streamType == nil else { return } // recording: the menu controls it
+        let preparingTitles = [launcherTitle, areaSelectorTitle, "App Selector".local, "Countdown Panel".local]
+        let preparing = NSApp.windows.contains { preparingTitles.contains($0.title) && $0.isVisible }
+        if ud.bool(forKey: "cameraOverlay") && preparing {
+            if SCContext.recordCam.isEmpty { openChosenCamera() }
+        } else if !SCContext.recordCam.isEmpty {
+            closeCameraOverlay()
+        }
+    }
+
+    /// Watches for windows closing (to close the preview when getting ready ends) and
+    /// for the camera overlay moving (to remember where it was put).
+    func installCameraPreviewObservers() {
+        NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: nil, queue: .main) { [weak self] note in
+            guard (note.object as? NSWindow) !== camWindow else { return }
+            DispatchQueue.main.async { self?.updateCameraPreview() }
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didMoveNotification, object: camWindow, queue: .main) { _ in
+            ud.set(NSStringFromRect(camWindow.frame), forKey: "cameraOverlayFrame")
+        }
+    }
+
+    /// Starts the camera chosen in the launcher, or the first one.
+    private func openChosenCamera() {
         let cameras = SCContext.getCameras()
         guard let camera = cameras.first(where: { $0.localizedName == ud.string(forKey: "cameraDevice") }) ?? cameras.first
         else { return }
         SCContext.recordCam = camera.localizedName
         recordingCamera(with: camera)
+    }
+
+    func closeCameraOverlay() {
+        SCContext.recordCam = ""
+        closeCamera()
     }
 }

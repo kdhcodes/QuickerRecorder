@@ -98,6 +98,7 @@ struct AreaToolbar: View {
                 }
                 toggleButton("speaker.wave.2", label: "System audio", isOn: $recordWinSound)
                 toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
+                    .onChange(of: cameraOverlay) { _, _ in AppDelegate.shared.updateCameraPreview() }
                 timerMenu
                 Button { model.overlay?.switchToWindowPicking() } label: { Image(systemName: "macwindow") }
                     .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))

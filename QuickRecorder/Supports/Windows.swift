@@ -86,6 +86,8 @@ extension AppDelegate {
         NSApp.activate(ignoringOtherApps: true)
         overlayWindow.orderFrontRegardless()
         overlayWindow.makeKey()
+        updateCameraPreview()
+        if camWindow.isVisible { camWindow.orderFrontRegardless() }
     }
 
     /// Closes the area selector on every display and removes its key and mouse monitors.
