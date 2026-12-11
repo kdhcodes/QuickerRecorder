@@ -13,10 +13,6 @@ import SwiftUI
 import AppKit
 import AVFoundation
 import KeyboardShortcuts
-import os
-
-/// TEMPORARY: see RecordingStatusItem.capsuleClicked.
-let statusLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "statusitem")
 
 class PopoverState: ObservableObject {
     static let shared = PopoverState()
@@ -170,16 +166,12 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         // in the button's window.
         var x = -1.0
         let mouse = NSEvent.mouseLocation
-        var buttonRect = NSRect.zero
         if let window = sender.window, let image = sender.image {
-            buttonRect = window.convertToScreen(sender.convert(sender.bounds, to: nil))
+            let buttonRect = window.convertToScreen(sender.convert(sender.bounds, to: nil))
             if mouse.x >= buttonRect.minX && mouse.x <= buttonRect.maxX {
                 x = mouse.x - buttonRect.minX - (buttonRect.width - image.size.width) / 2
             }
         }
-        // TEMPORARY: which part a click hit, until the buttons are confirmed working.
-        let event = NSApp.currentEvent
-        statusLog.notice("click x=\(x) mouse=\(NSStringFromPoint(mouse), privacy: .public) button=\(NSStringFromRect(buttonRect), privacy: .public) image=\(sender.image?.size.width ?? 0) event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) sameWindow=\(event?.window === sender.window)")
         let part = Int(floor((x - Self.leadingInset) / Self.controlWidth))
         switch (canPause, part) {
         case (true, 0): togglePause()
@@ -334,8 +326,6 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
     @objc private func idleClicked(_ sender: NSStatusBarButton) {
         let event = NSApp.currentEvent
-        // TEMPORARY: see capsuleClicked.
-        statusLog.notice("idle click event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) flags=\(event?.modifierFlags.rawValue ?? 0)")
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             showIdleMenu(from: sender)
         } else {
