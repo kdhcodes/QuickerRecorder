@@ -8,7 +8,7 @@
 # it alone unless asked with --greedy.
 cask "quickerrecorder" do
   version "2.0.0"
-  sha256 :no_check # replaced by the release workflow
+  sha256 "3a930fd26378f0c273568d15ee50524985f9bf137d1814c541f97c05146fb8d7"
 
   url "https://github.com/kdhcodes/QuickerRecorder/releases/download/v#{version}/QuickerRecorder-#{version}.zip"
   name "QuickerRecorder"
