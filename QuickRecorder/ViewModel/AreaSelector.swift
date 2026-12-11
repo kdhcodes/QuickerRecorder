@@ -112,7 +112,7 @@ struct AreaToolbar: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)
-            .frame(width: 720, height: 60)
+            .frame(width: 672, height: 60) // room for a "10s" countdown label beside the timer
             .glassCapsule()
         }
         .padding(12) // room for the glass shadow
