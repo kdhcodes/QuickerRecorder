@@ -111,6 +111,5 @@ extension AppInfo {
 }
 
 extension Bundle {
-    var bundleName: String? { return object(forInfoDictionaryKey: "CFBundleName") as? String }
     var fileName: String { return self.bundleURL.lastPathComponent }
 }

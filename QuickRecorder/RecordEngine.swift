@@ -102,7 +102,7 @@ extension AppDelegate {
                     if highlightMouse { includ += mouseWindow }
                     if background.rawValue == BackgroundType.wallpaper.rawValue { if dockApp != nil { includ += wallpaper }}
                     SCContext.filter = SCContentFilter(display: screen, including: includ + camLayer)
-                    if #available(macOS 14.2, *) { SCContext.filter?.includeMenuBar = includeMenuBar }
+                    SCContext.filter?.includeMenuBar = includeMenuBar
                 } else {
                     SCContext.streamType = .window
                     SCContext.filter = SCContentFilter(desktopIndependentWindow: includ[0])
@@ -121,7 +121,7 @@ extension AppDelegate {
                 }}
                 if hideDesktopFiles { except += desktopFiles }
                 SCContext.filter = SCContentFilter(display: screen, excludingApplications: excluded, exceptingWindows: except)
-                if #available(macOS 14.2, *) { SCContext.filter?.includeMenuBar = ((SCContext.streamType == .screen || SCContext.streamType == .screenarea) && includeMenuBar) }
+                SCContext.filter?.includeMenuBar = ((SCContext.streamType == .screen || SCContext.streamType == .screenarea) && includeMenuBar)
             }
             if SCContext.streamType == .application {
                 var includ = SCContext.application!
@@ -133,7 +133,7 @@ extension AppDelegate {
                 //if ud.bool(forKey: "highlightMouse") { if let qrSelf = qrSelf { includ.append(qrSelf) }}
                 if background.rawValue == BackgroundType.wallpaper.rawValue { if let dock = dockApp { includ.append(dock); except += dockWindow}}
                 SCContext.filter = SCContentFilter(display: screen, including: includ, exceptingWindows: except)
-                if #available(macOS 14.2, *) { SCContext.filter?.includeMenuBar = includeMenuBar }
+                SCContext.filter?.includeMenuBar = includeMenuBar
             }
         }
         if SCContext.streamType == .systemaudio {
@@ -153,47 +153,20 @@ extension AppDelegate {
         let audioOnly = SCContext.streamType == .systemaudio
         
         let conf: SCStreamConfiguration
-#if compiler(>=6.0)
         if recordHDR {
-            if #available(macOS 15, *) {
-                // TODO change here. https://developer.apple.com/videos/play/wwdc2024/10088/?time=191
-                // For canonical display, it means you are capturing HDR content that is optimized for sharing with other HDR devices.
-                // hdrLocalDisplay or hdrCanonicalDisplay
+            // TODO change here. https://developer.apple.com/videos/play/wwdc2024/10088/?time=191
+            // For canonical display, it means you are capturing HDR content that is optimized for sharing with other HDR devices.
+            // hdrLocalDisplay or hdrCanonicalDisplay
 
 
-                conf = SCStreamConfiguration(preset: .captureHDRStreamLocalDisplay)
-            } else { conf = SCStreamConfiguration() }
+            conf = SCStreamConfiguration(preset: .captureHDRStreamLocalDisplay)
         } else { conf = SCStreamConfiguration() }
-#else
-        conf = SCStreamConfiguration()
-#endif
         conf.width = 2
         conf.height = 2
         
         if !audioOnly {
-            if #available(macOS 14.0, *) {
-                conf.width = Int(filter.contentRect.width) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
-                conf.height = Int(filter.contentRect.height) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
-            } else {
-                guard let pointPixelScaleOld = (SCContext.screen ?? SCContext.getSCDisplayWithMouse()!).nsScreen?.backingScaleFactor else { return }
-                if SCContext.streamType == .application || SCContext.streamType == .windows || SCContext.streamType == .screen {
-                    let frame = (SCContext.screen ?? SCContext.getSCDisplayWithMouse()!).frame
-                    conf.width = Int(frame.width)
-                    conf.height = Int(frame.height)
-                }
-                if SCContext.streamType == .window {
-                    let frame = SCContext.window![0].frame
-                    conf.width = Int(frame.width)
-                    conf.height = Int(frame.height)
-                }
-                if SCContext.streamType == .screenarea {
-                    let frame = SCContext.screenArea!
-                    conf.width = Int(frame.width)
-                    conf.height = Int(frame.height)
-                }
-                conf.width = conf.width * (highRes == 2 ? Int(pointPixelScaleOld) : 1)
-                conf.height = conf.height * (highRes == 2 ? Int(pointPixelScaleOld) : 1)
-            }
+            conf.width = Int(filter.contentRect.width) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
+            conf.height = Int(filter.contentRect.height) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
             
             conf.showsCursor = showMouse
                     
@@ -217,18 +190,12 @@ extension AppDelegate {
             }
         }
         
-        if #available(macOS 13, *) {
-            conf.capturesAudio = recordWinSound || audioOnly
-            conf.sampleRate = 48000
-            conf.channelCount = 2
-        }
-        
-
-        //  conf.minimumFrameInterval = CMTime(value: 1, timescale: audioOnly ? CMTimeScale.max : CMTimeScale(frameRate))
+        conf.capturesAudio = recordWinSound || audioOnly
+        conf.sampleRate = 48000
+        conf.channelCount = 2
          conf.minimumFrameInterval = CMTime(value: 1, timescale: audioOnly ? CMTimeScale.max : (frameRate >= 60 ? 0 : CMTimeScale(frameRate)))
 
 //        CMTimeScale is the denominator in the fraction
-//        conf.minimumFrameInterval = CMTime(seconds: audioOnly ? Double(CMTimeScale.max) : Double(1)/Double(frameRate), preferredTimescale: 10000)
 
         // note: ScreenCaptureKit only delivers frames when something changes
         // https://www.reddit.com/r/swift/comments/158n4c9/comment/ju847rm/?utm_source=share&utm_medium=web3x&utm_name=web3xcss&utm_term=1&utm_content=share_button
@@ -247,14 +214,8 @@ extension AppDelegate {
             if let nsRect = SCContext.screenArea {
                 let newY = SCContext.screen!.frame.height - nsRect.size.height - nsRect.origin.y
                 conf.sourceRect = CGRect(x: nsRect.origin.x, y: newY, width: nsRect.size.width, height: nsRect.size.height)
-                if #available(macOS 14.0, *) {
-                    conf.width = Int(conf.sourceRect.width) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
-                    conf.height = Int(conf.sourceRect.height) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
-                } else {
-                    guard let pointPixelScaleOld = (SCContext.screen ?? SCContext.getSCDisplayWithMouse()!).nsScreen?.backingScaleFactor else { return }
-                    conf.width = Int(conf.sourceRect.width) * (highRes == 2 ? Int(pointPixelScaleOld) : 1)
-                    conf.height = Int(conf.sourceRect.height) * (highRes == 2 ? Int(pointPixelScaleOld) : 1)
-                }
+                conf.width = Int(conf.sourceRect.width) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
+                conf.height = Int(conf.sourceRect.height) * (highRes == 2 ? Int(filter.pointPixelScale) : 1)
             }
         }
         
@@ -265,11 +226,10 @@ extension AppDelegate {
         SCContext.stream = stream
         do {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: SCContext.captureQueue)
-            if #available(macOS 13, *) { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue) }
+            try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue)
             if !audioOnly {
                 initVideo(conf: conf)
             } else {
-                //SCContext.startTime = Date.now
                 if SCContext.micRequested { startMicRecording() }
             }
             try await stream.startCapture()
@@ -412,11 +372,9 @@ extension AppDelegate {
         
         if SCContext.vW.canAdd(SCContext.vwInput) { SCContext.vW.add(SCContext.vwInput) }
 
-        if #available(macOS 13, *) {
-            SCContext.awInput = AVAssetWriterInput(mediaType: AVMediaType.audio, outputSettings: SCContext.updateAudioSettings())
-            SCContext.awInput.expectsMediaDataInRealTime = true
-            if SCContext.vW.canAdd(SCContext.awInput) { SCContext.vW.add(SCContext.awInput) }
-        }
+        SCContext.awInput = AVAssetWriterInput(mediaType: AVMediaType.audio, outputSettings: SCContext.updateAudioSettings())
+        SCContext.awInput.expectsMediaDataInRealTime = true
+        if SCContext.vW.canAdd(SCContext.awInput) { SCContext.vW.add(SCContext.awInput) }
 
         if SCContext.micRequested {
             // Always 48 kHz: the writer resamples, and some mics' native rates (e.g. 8 kHz)
@@ -532,26 +490,16 @@ extension AppDelegate {
                     //                                       colorSpace:colorSpace,
                     //                                       options: [
                     //     kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 1.0
-                    if #available(macOS 14.0, *) {
-                        try context.writePNGRepresentation(of:ciImage,
-                                                           to:url,
-                                                           format: .RGB10,
-                                                           colorSpace:colorSpace
-                        )
-                    } else {
-                        // Fallback on earlier versions
-                        print("RGB10 PNG not supported on this macOS version")
-                        try context.writePNGRepresentation(of:ciImage,
-                                                           to:url,
-                                                           format: .RGBA8,
-                                                           colorSpace:colorSpace)
-                    }
+                    try context.writePNGRepresentation(of:ciImage,
+                                                       to:url,
+                                                       format: .RGB10,
+                                                       colorSpace:colorSpace
+                    )
                     //        try context.writePNGRepresentation(of:outImage, to:outURL, format: .RGBA16,colorSpace:colorSpace,options:[:])
                 } catch let error {
                     // Handle the error case
                     print("Error: \(error)")
                 }
-                //                CGImageDestinationFinalize(destination)
             }
         }
         if SCContext.isPaused { return }
@@ -589,21 +537,19 @@ extension AppDelegate {
             if frameQueue.getArray().contains(where: { $0 >= pts }) { print("Skip this frame"); return } else { frameQueue.append(pts) }
             SCContext.lastPTS = pts
             if SCContext.vwInput.isReadyForMoreMediaData {
-                if #available(macOS 14.2, *) {
-                    if let rect = attachments[.presenterOverlayContentRect] as? [String: Any]{
-                        var type = "np"
-                        let off = (rect["X"] as! CGFloat == .infinity)
-                        let small = (rect["X"] as! CGFloat == 0.0)
-                        let big = (!off && !small)
-                        if off { type = "OFF" } else if small { type = "Small" } else if big { type = "Big" }
-                        if type != presenterType {
-                            print("Presenter Overlay set to \"\(type)\"!")
-                            isCameraReady = false
-                            DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(poSafeDelay)) {
-                                self.isCameraReady = true
-                            }
-                            presenterType = type
+                if let rect = attachments[.presenterOverlayContentRect] as? [String: Any]{
+                    var type = "np"
+                    let off = (rect["X"] as! CGFloat == .infinity)
+                    let small = (rect["X"] as! CGFloat == 0.0)
+                    let big = (!off && !small)
+                    if off { type = "OFF" } else if small { type = "Small" } else if big { type = "Big" }
+                    if type != presenterType {
+                        print("Presenter Overlay set to \"\(type)\"!")
+                        isCameraReady = false
+                        DispatchQueue.main.asyncAfter(deadline: .now() + TimeInterval(poSafeDelay)) {
+                            self.isCameraReady = true
                         }
+                        presenterType = type
                     }
                 }
                 if isPresenterON && !isCameraReady { break }
@@ -625,10 +571,8 @@ extension AppDelegate {
                 if SCContext.lastPTS == nil { return }
                 if SCContext.awInput.isReadyForMoreMediaData { SCContext.awInput.append(SCContext.offsetForPauses(SampleBuffer)) }
             }
-#if compiler(>=6.0)
         case .microphone:
             break
-#endif
         @unknown default:
             assertionFailure("unknown stream type".local)
         }

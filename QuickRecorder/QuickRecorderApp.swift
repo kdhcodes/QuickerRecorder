@@ -15,9 +15,6 @@ import KeyboardShortcuts
 import ServiceManagement
 import CoreMediaIO
 
-let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 12
-let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
-let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
@@ -82,12 +79,7 @@ struct QuickRecorderApp: App {
 
 extension Scene {
     func myWindowIsContentResizable() -> some Scene {
-        if #available(macOS 13.0, *) {
-            return self.windowResizability(.contentSize)
-        }
-        else {
-            return self
-        }
+        return self.windowResizability(.contentSize)
     }
 }
 
@@ -237,8 +229,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "saveDirectory": tempSaveDirectory as NSString,
                 "showMouse": true,
                 "recordMic": false,
-                "remuxAudio": isMacOS12 ? false : true,
-                "recordWinSound": isMacOS12 ? false : true,
+                "remuxAudio": true,
+                "recordWinSound": true,
                 "trimAfterRecord": true,
                 "showOnDock": true,
                 "showMenubar": false,
@@ -463,21 +455,6 @@ func process(path: String, arguments: [String]) -> String? {
     return output.trimmingCharacters(in: .newlines)
 }
 
-func tips(_ message: String, title: String? = nil, id: String, buttonTitle: String = "OK", switchButton: Bool = false, width: Int? = nil, action: (() -> Void)? = nil) {
-    let never = (ud.object(forKey: "neverRemindMe") as? [String]) ?? []
-    if !never.contains(id) {
-        if switchButton {
-            let alert = createAlert(title: title ?? Bundle.main.appName + " Tips".local, message: message, button1: buttonTitle, button2: "Don't remind me again", width: width).runModal()
-            if alert == .alertSecondButtonReturn { ud.setValue(never + [id], forKey: "neverRemindMe") }
-            if alert == .alertFirstButtonReturn { action?() }
-        } else {
-            let alert = createAlert(title: title ?? Bundle.main.appName + " Tips".local, message: message, button1: "Don't remind me again", button2: buttonTitle, width: width).runModal()
-            if alert == .alertFirstButtonReturn { ud.setValue(never + [id], forKey: "neverRemindMe") }
-            if alert == .alertSecondButtonReturn { action?() }
-        }
-    }
-}
-
 func createAlert(level: NSAlert.Style = .warning, title: String, message: String, button1: String, button2: String = "", width: Int? = nil) -> NSAlert {
     let alert = NSAlert()
     alert.messageText = title.local
@@ -489,20 +466,6 @@ func createAlert(level: NSAlert.Style = .warning, title: String, message: String
         alert.accessoryView = NSView(frame: NSMakeRect(0, 0, Double(width), 0))
     }
     return alert
-}
-
-func showAlertSyncOnMainThread(level: NSAlert.Style = .warning, title: String, message: String, button1: String, button2: String = "", width: Int? = nil) -> NSApplication.ModalResponse {
-    var response: NSApplication.ModalResponse = .abort
-    let semaphore = DispatchSemaphore(value: 0)
-    
-    DispatchQueue.main.async {
-        let alert = createAlert(level: level, title: title, message: message, button1: button1, button2: button2, width: width)
-        response = alert.runModal()
-        semaphore.signal()
-    }
-    
-    semaphore.wait()
-    return response
 }
 
 extension Bundle {
@@ -606,21 +569,6 @@ struct FixedLengthArray<T> {
 
     func getArray() -> [T] {
         return array
-    }
-}
-
-extension utsname {
-    static var sMachine: String {
-        var utsname = utsname()
-        uname(&utsname)
-        return withUnsafePointer(to: &utsname.machine) {
-            $0.withMemoryRebound(to: CChar.self, capacity: Int(_SYS_NAMELEN)) {
-                String(cString: $0)
-            }
-        }
-    }
-    static var isAppleSilicon: Bool {
-        sMachine == "arm64"
     }
 }
 

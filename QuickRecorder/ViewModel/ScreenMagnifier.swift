@@ -31,34 +31,4 @@ struct ScreenMagnifier: View {
         }
     }
     
-    func getOpacity(_ event: NSEvent) -> Double {
-        switch event.type {
-        case .rightMouseDown, .rightMouseDragged, .leftMouseDown, .leftMouseDragged, .otherMouseDown, .otherMouseDragged:
-            return 0.8
-        default:
-            return 0.3
-        }
-    }
-    
-    func getColor(_ event: NSEvent) -> Color {
-        switch event.type {
-        case .rightMouseDown, .rightMouseDragged:
-            return .purple
-        case .leftMouseDown, .leftMouseDragged:
-            return .blue
-        case .otherMouseDown, .otherMouseDragged:
-            return .orange
-        default:
-            return .gray
-        }
-    }
-    
-    func getStrokeColor(_ event: NSEvent) -> Color {
-        switch event.type {
-        case .leftMouseUp, .rightMouseUp, .otherMouseUp, .mouseMoved:
-            return .black
-        default:
-            return .clear
-        }
-    }
 }

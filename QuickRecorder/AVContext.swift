@@ -65,7 +65,6 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
     //var captureSession: AVCaptureSession!
     
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        //print(sampleBuffer.nsImage?.size)
     }
     
     public func startRecording(with device: AVCaptureDevice, mute: Bool = false, preset: AVCaptureSession.Preset = .high, didOutput: Bool = true) {
@@ -101,12 +100,6 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
         if mute {
             if let audioConnection = output.connection(with: .audio) {
                 SCContext.captureSession.removeConnection(audioConnection)
-                /*DispatchQueue.main.async {
-                    let alert = createAlert(title: "No Audio Connection",
-                                                               message: "Unable to get audio stream on this device, only screen content will be recorded!",
-                                                               button1: "OK")
-                    alert.runModal()
-                }*/
             }
         }
         
@@ -147,11 +140,6 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
         }
     }
     
-    func closePreview() {
-        if deviceWindow.isVisible { deviceWindow.close() }
-        if let preview = SCContext.previewSession, preview.isRunning { preview.stopRunning() }
-    }
-
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         if SCContext.discardIfRequested(outputFileURL) { return }
         if let error, (error as NSError).userInfo[AVErrorRecordingSuccessfullyFinishedKey] as? Bool != true {

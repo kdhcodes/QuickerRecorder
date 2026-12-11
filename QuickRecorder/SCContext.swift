@@ -27,7 +27,6 @@ class SCContext {
     /// The camera overlay's session, started and stopped on `cameraQueue`.
     static var cameraSession: AVCaptureSession?
     static let cameraQueue = DispatchQueue(label: "codes.kdh.QuickerRecorder.camera")
-    static var frameCache: CMSampleBuffer?
     static var filter: SCContentFilter?
     static var isMagnifierEnabled = false {
         didSet {
@@ -63,7 +62,6 @@ class SCContext {
     /// copied or opened in the trimmer. Reset when a recording starts.
     static var discardRecording = false
     static var isResume = false
-    static var isSkipFrame = false
     static var lastPTS: CMTime?
     static var timeOffset = CMTimeMake(value: 0, timescale: 0)
     static var screenArea: NSRect?
@@ -311,32 +309,6 @@ class SCContext {
         }
     }
     
-    static func getWallpaper(_ display: SCDisplay) -> NSImage? {
-        guard let screen = display.nsScreen else { return nil }
-        guard let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return nil }
-        do {
-            var wallpaper: NSImage?
-            try wallpaper = NSImage(data: Data(contentsOf: url))
-            if let w = wallpaper { return w }
-        } catch {
-            print("load wallpaper error: \(error)")
-        }
-        return nil
-    }
-    
-    static func getRecordingSize() -> String {
-        do {
-            let fileAttr = try fd.attributesOfItem(atPath: filePath)
-            let byteFormat = ByteCountFormatter()
-            byteFormat.allowedUnits = [.useMB]
-            byteFormat.countStyle = .file
-            return byteFormat.string(fromByteCount: fileAttr[FileAttributeKey.size] as! Int64)
-        } catch {
-            print(String(format: "failed to fetch file for size indicator: %@".local, error.localizedDescription))
-        }
-        return "Unknown".local
-    }
-    
     static func getRecordingLength() -> String {
         let formatter = DateComponentsFormatter()
         formatter.allowedUnits = [.minute, .second]
@@ -389,7 +361,7 @@ class SCContext {
             let dispatchGroup = DispatchGroup()
             dispatchGroup.enter()
             vwInput.markAsFinished()
-            if #available(macOS 13, *) { awInput.markAsFinished() }
+            awInput.markAsFinished()
             vW.finishWriting {
                 if vW.status != .completed {
                     print("Video writing failed with status: \(vW.status), error: \(String(describing: vW.error))")
@@ -627,22 +599,17 @@ class SCContext {
     }
     
     static func getCameras() -> [AVCaptureDevice] {
-        let discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .externalUnknown], mediaType: .video, position: .unspecified)
+        let discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external], mediaType: .video, position: .unspecified)
         return discoverySession.devices
     }
     
     static func getMicrophone() -> [AVCaptureDevice] {
-        var discoverySession: AVCaptureDevice.DiscoverySession
-        if #available(macOS 15.0, *) {
-            discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInMicrophone, .microphone], mediaType: .audio, position: .unspecified)
-        } else {
-            discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInMicrophone, .externalUnknown], mediaType: .audio, position: .unspecified)
-        }
+        let discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified)
         return discoverySession.devices.filter({ !$0.localizedName.contains("CADefaultDeviceAggregate") })
     }
     
     static func getiDevice() -> [AVCaptureDevice] {
-        let discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.externalUnknown], mediaType: .muxed, position: .unspecified)
+        let discoverySession = AVCaptureDevice.DiscoverySession(deviceTypes: [.external], mediaType: .muxed, position: .unspecified)
         return discoverySession.devices
     }
     
@@ -651,149 +618,6 @@ class SCContext {
         return getMicrophone().first(where: { $0.localizedName == deviceName })
     }
     
-    /*static func getChannelCount() -> Int? {
-        if let device = getCurrentMic() {
-            if let channels = device.formats.first?.formatDescription.audioChannelLayout?.numberOfChannels {
-                return channels
-            }
-            
-            let activeFormat = device.activeFormat
-            let description = activeFormat.formatDescription
-            if let audioStreamBasicDescription = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
-                let channelCount = audioStreamBasicDescription.mChannelsPerFrame
-                return max(2, Int(channelCount))
-            }
-        }
-        return getDefaultChannelCount()
-    }
-    
-    static func getDefaultChannelCount() -> Int? {
-        var deviceID = AudioObjectID(0)
-        var propertySize = UInt32(MemoryLayout.size(ofValue: deviceID))
-        
-        // 获取默认音频输入设备
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            0,
-            nil,
-            &propertySize,
-            &deviceID
-        )
-        
-        guard status == noErr else {
-            print("Failed to get default audio input device")
-            return nil
-        }
-        
-        // 获取通道数
-        address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyStreamConfiguration,
-            mScope: kAudioDevicePropertyScopeInput,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        // 查询流配置信息
-        var streamConfig: UnsafeMutableAudioBufferListPointer?
-        propertySize = 0
-        
-        // 先获取属性大小
-        let sizeStatus = AudioObjectGetPropertyDataSize(deviceID, &address, 0, nil, &propertySize)
-        guard sizeStatus == noErr else {
-            print("Failed to get size for stream configuration")
-            return nil
-        }
-        
-        // 分配内存以存储音频流配置
-        let bufferList = UnsafeMutablePointer<AudioBufferList>.allocate(capacity: Int(propertySize))
-        defer { bufferList.deallocate() }
-        
-        let configStatus = AudioObjectGetPropertyData(deviceID, &address, 0, nil, &propertySize, bufferList)
-        guard configStatus == noErr else {
-            print("Failed to get stream configuration")
-            return nil
-        }
-        
-        streamConfig = UnsafeMutableAudioBufferListPointer(bufferList)
-        
-        // 计算通道总数
-        var totalChannels = 0
-        for buffer in streamConfig! {
-            totalChannels += Int(buffer.mNumberChannels)
-        }
-        return max(2, totalChannels)
-    }*/
-    
-    static func getSampleRate() -> Int? {
-        if let device = getCurrentMic() {
-            let activeFormat = device.activeFormat
-            let description = activeFormat.formatDescription
-            
-            if let audioStreamBasicDescription = CMAudioFormatDescriptionGetStreamBasicDescription(description)?.pointee {
-                let sampleRate = audioStreamBasicDescription.mSampleRate
-                return Int(sampleRate)
-            }
-        }
-        return getDefaultSampleRate()
-    }
-    
-    static func getDefaultSampleRate() -> Int? {
-        var deviceID = AudioObjectID(0)
-        var propertySize = UInt32(MemoryLayout.size(ofValue: deviceID))
-        
-        // 获取默认音频输入设备
-        var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let status = AudioObjectGetPropertyData(
-            AudioObjectID(kAudioObjectSystemObject),
-            &address,
-            0,
-            nil,
-            &propertySize,
-            &deviceID
-        )
-        
-        guard status == noErr else {
-            print("Failed to get default audio input device")
-            return nil
-        }
-        
-        // 获取采样率
-        var sampleRate: Double = 0
-        propertySize = UInt32(MemoryLayout.size(ofValue: sampleRate))
-        
-        address = AudioObjectPropertyAddress(
-            mSelector: kAudioDevicePropertyNominalSampleRate,
-            mScope: kAudioObjectPropertyScopeGlobal,
-            mElement: kAudioObjectPropertyElementMain
-        )
-        
-        let sampleRateStatus = AudioObjectGetPropertyData(
-            deviceID,
-            &address,
-            0,
-            nil,
-            &propertySize,
-            &sampleRate
-        )
-        
-        guard sampleRateStatus == noErr else {
-            print("Failed to get sample rate for the default input device")
-            return nil
-        }
-        
-        return Int(sampleRate)
-    }
     
     /// Shifts a buffer back by the total paused time, like video frames, so audio after a
     /// pause/resume stays in sync with the picture.
@@ -880,13 +704,6 @@ class SCContext {
         audioExportSession.audioMix = audioMix
         
         audioExportSession.exportAsynchronously {
-            /*var exportStatus: AVAssetExportSession.Status = .unknown
-            
-            // Loop until export session is completed, failed, or cancelled
-            while exportStatus != .completed && exportStatus != .failed && exportStatus != .cancelled {
-                exportStatus = audioExportSession.status
-                Thread.sleep(forTimeInterval: 0.1)
-            }*/
             
             switch audioExportSession.status {
             case .completed:
