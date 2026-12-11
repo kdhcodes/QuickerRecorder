@@ -12,9 +12,47 @@ Handover notes for the agent picking this up. Written 2026-12-10.
 - Change 4 is on hold: recordings now go to the temp folder by default (see
   below), which macOS clears by itself. Revisit only if Kevin wants cleanup for
   a folder he picks.
-- Not started: the version bump and user-facing strings in change 6, and
-  signing/release. Kevin may restyle the UI for macOS 27 separately with Claude
-  Design; don't start on that here.
+- Not started: the version bump and the rest of the user-facing strings in change
+  6, and signing/release.
+- `main` is ahead of `origin` and deliberately **not pushed** yet (Kevin's call).
+
+**Update 2026-12-11:**
+- Changes 2 and 3 and the workflow defaults are tested and work.
+- The macOS 27 UI overhaul is implemented; see "UI overhaul" below. Kevin is to
+  test it next.
+
+## UI overhaul (2026-12-10/11)
+
+A Claude Design handoff (kept locally in `docs/design-handoff/`, untracked and to be
+deleted after the work) was implemented in phases, adapted to this app rather than
+copied 1:1. The local `IMPLEMENTATION-PLAN.md` and `TEST-PLAN.md` there have the
+details. In short:
+- **Minimum macOS 26**, Liquid Glass APIs used directly (`Supports/Glass.swift`).
+- **App icon:** an Icon Composer `AppIcon.icon` (light and dark), plus a template
+  menu bar glyph.
+- **Launcher** (`ViewModel/Launcher.swift`): replaces the old main panel. Clicking a
+  mode starts it (Kap style). Opening the app still goes straight to area selection;
+  Esc there shows the launcher.
+- **Area selection** (`ViewModel/AreaSelector.swift`): new overlay and glass
+  toolbar with aspect presets, W/H, audio, camera, a timer menu, Return / Esc /
+  Space.
+- **Recording**:
+  - the menu bar item is a red capsule with a real `NSMenu`, which replaced the
+    PR #294 click workaround;
+  - optional on-screen controls;
+  - mute and discard;
+  - restyled camera bubble (previewed and positioned before recording) and cursor
+    highlight.
+- **Trim window** (`ViewModel/VideoEditor.swift`): filmstrip, waveforms, yellow
+  range, Save replaces the file and copies it, Copy / Share / Save As / Trash.
+- **Capture picker** (`ViewModel/CapturePicker.swift`): replaces the window, app and
+  display selectors.
+- **Settings** (`ViewModel/SettingsView.swift`): sidebar with sections, grouped
+  forms, the same setting keys.
+- **Removed:** corner preview, Sparkle, seasonal decorations, mini menu bar mode,
+  Window Area, `GroupForm.swift`.
+- **A microphone picker** came out of debugging silent recordings: the system
+  default input was an audio interface with nothing plugged in.
 
 ## Workflow defaults (asked for by Kevin, 2026-12-10)
 
