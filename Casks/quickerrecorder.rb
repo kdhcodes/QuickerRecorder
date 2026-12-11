@@ -7,8 +7,8 @@
 # The app updates itself with Sparkle (`auto_updates true`), so `brew upgrade` leaves
 # it alone unless asked with --greedy.
 cask "quickerrecorder" do
-  version "2.0.0"
-  sha256 "3a930fd26378f0c273568d15ee50524985f9bf137d1814c541f97c05146fb8d7"
+  version "2.1.0"
+  sha256 "1c3edc2ac93eb6d742661e7b703647c30f91a0dc7518731dd1ee4a1770920b59"
 
   url "https://github.com/kdhcodes/QuickerRecorder/releases/download/v#{version}/QuickerRecorder-#{version}.zip"
   name "QuickerRecorder"
