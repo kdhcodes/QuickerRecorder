@@ -1,0 +1,59 @@
+# Unit tests for the QuickerRecorderCore package, and a build of the app so code that
+# doesn't compile fails here rather than at release time. Runs on every push to main
+# and every pull request; the release workflow runs it first and won't release if it
+# fails.
+
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+jobs:
+  core:
+    name: Package tests
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: swift test
+        run: swift test --package-path Packages/QuickerRecorderCore
+
+  app:
+    name: App builds
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Check the Xcode version
+        run: |
+          xcodebuild -version
+          major="$(xcodebuild -version | head -1 | awk '{print $2}' | cut -d. -f1)"
+          if (( major < 26 )); then
+            echo "::error::The app needs the macOS 26 SDK (Xcode 26 or later); this runner has Xcode $major."
+            exit 1
+          fi
+
+      - name: Build (unsigned)
+        run: |
+          xcodebuild \
+            -project QuickRecorder.xcodeproj \
+            -scheme QuickRecorder \
+            -configuration Release \
+            -derivedDataPath "$RUNNER_TEMP/dd" \
+            -onlyUsePackageVersionsFromResolvedFile \
+            CODE_SIGNING_ALLOWED=NO \
+            build
