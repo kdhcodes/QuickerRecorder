@@ -58,7 +58,7 @@ extension AppDelegate {
     /// meanwhile (and again on Record if it isn't there yet).
     func showAreaSelectorFollowingMouse() {
         closeAreaSelector()
-        cancelReturnsToAreaSelection = false
+        BackToAreaSelection.disarm(.mode)
         showAreaSelector()
         SCContext.updateAvailableContent {}
         DeviceMenus.refresh() // so the mic and camera menus open with their lists

@@ -143,11 +143,7 @@ private struct SettingsWindowHook: NSViewRepresentable {
             // Opened from area selection: however Settings closes, go back to it.
             if closeObserver == nil {
                 closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
-                    guard settingsReturnsToAreaSelection else { return }
-                    settingsReturnsToAreaSelection = false
-                    DispatchQueue.main.async {
-                        if SCContext.streamType == nil { AppDelegate.shared.showAreaSelectorFollowingMouse() }
-                    }
+                    DispatchQueue.main.async { BackToAreaSelection.dismissed(.settings) }
                 }
             }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in

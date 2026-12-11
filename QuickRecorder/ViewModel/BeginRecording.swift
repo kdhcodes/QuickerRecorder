@@ -50,7 +50,7 @@ extension AppDelegate {
     /// AppleScript), applies Stop after, then records.
     func beginRecording(_ target: RecordingTarget, countdown: Bool = true) {
         guard SCContext.streamType == nil, let display = target.display else { NSSound.beep(); return }
-        cancelReturnsToAreaSelection = false
+        BackToAreaSelection.disarm(.mode)
         closeAllWindow()
         if case .area(let area, _) = target {
             SCContext.screenArea = area

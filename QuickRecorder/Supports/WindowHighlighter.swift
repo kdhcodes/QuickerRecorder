@@ -73,7 +73,7 @@ class WindowHighlighter {
                 guard event.keyCode == 53 else { return event }
                 self?.mask?.close()
                 self?.stopMouseMonitor()
-                AppDelegate.shared.returnToAreaSelectionIfCancelled()
+                BackToAreaSelection.dismissed(.mode)
                 return nil
             }
         }

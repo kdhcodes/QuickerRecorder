@@ -214,7 +214,6 @@ final class CapturePickerModel: ObservableObject {
     }
 
     func back() {
-        cancelReturnsToAreaSelection = false
         window?.close()
         AppDelegate.shared.showAreaSelectorFollowingMouse()
     }
@@ -222,7 +221,7 @@ final class CapturePickerModel: ObservableObject {
     /// Esc: closes the picker, back to area selection if it was opened from there.
     func cancel() {
         window?.close()
-        AppDelegate.shared.returnToAreaSelectionIfCancelled()
+        BackToAreaSelection.dismissed(.mode)
     }
 }
 

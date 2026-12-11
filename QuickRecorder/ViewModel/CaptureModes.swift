@@ -17,6 +17,28 @@ enum CaptureMode {
     case window, display, app, audio, list
 }
 
+/// Area selection is the app's home: a mode or Settings opened from its toolbar comes
+/// back to it when cancelled or closed. This remembers which of them was opened from
+/// there, in place of a flag for each that had to be set and cleared all over.
+enum BackToAreaSelection {
+    enum From { case mode, settings }
+    private static var armed = Set<From>()
+
+    /// `from` was opened from area selection's toolbar.
+    static func arm(_ from: From) { armed.insert(from) }
+
+    /// `from` ended in a way that doesn't go back: a recording started, or area
+    /// selection was opened again some other way.
+    static func disarm(_ from: From) { armed.remove(from) }
+
+    /// `from` was cancelled or closed: back to area selection if it came from there
+    /// (and nothing is recording).
+    static func dismissed(_ from: From) {
+        guard armed.remove(from) != nil, SCContext.streamType == nil else { return }
+        AppDelegate.shared.showAreaSelectorFollowingMouse()
+    }
+}
+
 extension AppDelegate {
     /// Leaves area selection for another mode. Cancelling that mode (Esc, Cancel)
     /// comes back to area selection.
@@ -29,7 +51,7 @@ extension AppDelegate {
             SCContext.updateAvailableContent {
                 DispatchQueue.main.async {
                     WindowHighlighter.shared.registerMouseMonitor(mode: 1)
-                    cancelReturnsToAreaSelection = true
+                    BackToAreaSelection.arm(.mode)
                 }
             }
         case .display:
@@ -38,7 +60,7 @@ extension AppDelegate {
                     // With more than one display, click the one to record.
                     if NSScreen.screens.count > 1 {
                         DisplayPicker.shared.start()
-                        cancelReturnsToAreaSelection = true
+                        BackToAreaSelection.arm(.mode)
                         return
                     }
                     guard let display = SCContext.getSCDisplayWithMouse() else { return }
@@ -47,20 +69,13 @@ extension AppDelegate {
             }
         case .app:
             showCapturePicker(.apps)
-            cancelReturnsToAreaSelection = true
+            BackToAreaSelection.arm(.mode)
         case .list:
             showCapturePicker(.windows)
-            cancelReturnsToAreaSelection = true
+            BackToAreaSelection.arm(.mode)
         case .audio:
             beginRecording(.audio)
         }
-    }
-
-    /// After a mode is cancelled: back to area selection if it was started from there.
-    func returnToAreaSelectionIfCancelled() {
-        guard cancelReturnsToAreaSelection else { return }
-        cancelReturnsToAreaSelection = false
-        showAreaSelectorFollowingMouse()
     }
 
     /// When recording begins: keeps the camera preview if one is open, or starts the
@@ -180,7 +195,7 @@ final class DisplayPicker {
 
     func cancel() {
         stop()
-        AppDelegate.shared.returnToAreaSelectionIfCancelled()
+        BackToAreaSelection.dismissed(.mode)
     }
 
     func stop() {
