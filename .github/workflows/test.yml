@@ -6,9 +6,23 @@
 name: Tests
 
 on:
+  # Skipped when a push or pull request only changes docs, images, the cask or the
+  # funding file; any other file in it runs the tests.
   push:
     branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "img/**"
+      - "Casks/**"
+      - ".github/FUNDING.yml"
+      - "LICENSE"
   pull_request:
+    paths-ignore:
+      - "**.md"
+      - "img/**"
+      - "Casks/**"
+      - ".github/FUNDING.yml"
+      - "LICENSE"
   workflow_call:
   workflow_dispatch:
 
