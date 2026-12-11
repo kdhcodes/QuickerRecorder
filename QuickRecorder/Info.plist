@@ -27,7 +27,7 @@
 			<key>CFBundleTypeIconFile</key>
 			<string>qmaIcon</string>
 			<key>CFBundleTypeName</key>
-			<string>QuickRecorder Multi-Track Audio</string>
+			<string>QuickerRecorder Multi-Track Audio</string>
 			<key>CFBundleTypeRole</key>
 			<string>Viewer</string>
 			<key>LSHandlerRank</key>
@@ -52,7 +52,7 @@
 				<string>com.apple.package</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>QuickRecorder Multi-Track Audio</string>
+			<string>QuickerRecorder Multi-Track Audio</string>
 			<key>UTTypeIcons</key>
 			<dict>
 				<key>UTTypeIconBadgeName</key>
