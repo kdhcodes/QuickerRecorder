@@ -104,11 +104,41 @@ struct RecorderView: View {
     @AppStorage("copyToClipboard")  private var copyToClipboard: Bool = true
     @AppStorage("openToAreaSelection") private var openToAreaSelection: Bool = true
     @AppStorage("hideCCenter")      private var hideCCenter: Bool = false
+    @AppStorage("frameRate")        private var frameRate: Int = 60
+    @AppStorage("highRes")          private var highRes: Int = 2
+    @AppStorage("videoQuality")     private var videoQuality: Double = 1.0
+    @AppStorage("showMouse")        private var showMouse: Bool = true
+    @AppStorage("recordHDR")        private var recordHDR: Bool = false
     
     @State private var userColor: Color = Color.black
 
     var body: some View {
         SForm(spacing: 10) {
+            // These used to be set in each selector's options; the redesigned area
+            // toolbar doesn't have them (until the Settings rewrite, they live here).
+            SGroupBox(label: "Capture") {
+                SPicker("Frame Rate", selection: $frameRate) {
+                    if ![240, 144, 120, 90, 60, 30, 24, 15, 10].contains(frameRate) {
+                        Text("\(frameRate) FPS").tag(frameRate)
+                    }
+                    ForEach([240, 144, 120, 90, 60, 30, 24, 15, 10], id: \.self) { Text("\($0) FPS").tag($0) }
+                }
+                SDivider()
+                SPicker("Resolution", selection: $highRes) {
+                    Text("High (auto)").tag(2)
+                    Text("Normal (1x)").tag(1)
+                }
+                SDivider()
+                SPicker("Quality", selection: $videoQuality) {
+                    Text("High").tag(1.0)
+                    Text("Medium").tag(0.7)
+                    Text("Low").tag(0.3)
+                }
+                SDivider()
+                SToggle("Record Cursor", isOn: $showMouse)
+                SDivider()
+                SToggle("Record HDR", isOn: $recordHDR)
+            }
             SGroupBox(label: "Recorder") {
                 SSteper("Delay Before Recording", value: $countdown, min: 0, max: 99)
                 SDivider()

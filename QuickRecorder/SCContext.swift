@@ -32,7 +32,10 @@ class SCContext {
     static var lastPTS: CMTime?
     static var timeOffset = CMTimeMake(value: 0, timescale: 0)
     static var screenArea: NSRect?
-    static let audioEngine = AVAudioEngine()
+    /// Mic engine for the default input. Replaced for each recording (see
+    /// `startMicRecording`): a reused engine could come back with a dead input and
+    /// record silence.
+    static var audioEngine = AVAudioEngine()
     static let AECEngine = AECAudioStream(sampleRate: 48000)
     static var backgroundColor: CGColor = CGColor.black
     static var filePath: String!

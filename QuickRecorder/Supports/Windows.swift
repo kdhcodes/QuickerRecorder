@@ -60,54 +60,44 @@ extension AppDelegate {
     /// display when you click there. Upstream also moved it on mouse-over, which made it
     /// jump between displays just from moving the pointer.
     func showAreaSelectorFollowingMouse() {
-        stopGlobalMouseMonitor()
+        closeAreaSelector()
         escapeAreaSelectorToLauncher = false
         ScreenshotOverlayView.sessionAreas.removeAll()
-        showAreaSelector(size: NSSize(width: 600, height: 450))
+        showAreaSelector()
         var currentDisplay = SCContext.getSCDisplayWithMouse()
         mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown, .otherMouseDown]) { _ in
             let display = SCContext.getSCDisplayWithMouse()
             guard display != currentDisplay else { return }
             currentDisplay = display
-            // Close only the selector's own windows; closeAllWindow() would also close
-            // a trimmer or Settings window that happens to be open.
-            for w in NSApp.windows where w.title == "Area Selector".local || w.title == "Start Recording".local { w.close() }
-            self.showAreaSelector(size: NSSize(width: 600, height: 450))
+            // Only the overlay moves; the monitors stay for the new display.
+            for w in NSApp.windows where w.title == areaSelectorTitle { w.close() }
+            self.showAreaSelector()
         }
     }
 
-    func showAreaSelector(size: NSSize, noPanel: Bool = false) {
-        guard let scDisplay = SCContext.getSCDisplayWithMouse() else { return }
-        guard let screen = scDisplay.nsScreen else { return }
-        let screenshotWindow = ScreenshotWindow(contentRect: screen.frame, backing: .buffered, defer: false, size: size, force: noPanel)
-        screenshotWindow.title = "Area Selector".local
-        screenshotWindow.acceptsMouseMovedEvents = true
+    /// Opens the area selector overlay (with its toolbar) on the display under the pointer.
+    func showAreaSelector() {
+        guard let scDisplay = SCContext.getSCDisplayWithMouse(), let screen = scDisplay.nsScreen else { return }
+        let overlayWindow = ScreenshotWindow(contentRect: screen.frame)
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp], handler: areaSelectorKeyEvent)
+        }
         // Bring the app forward so the overlay gets the keyboard (Esc) and owns the cursor.
         NSApp.activate(ignoringOtherApps: true)
-        screenshotWindow.orderFrontRegardless()
-        screenshotWindow.makeKey()
-        if !noPanel {
-            let wX = (screen.frame.width - 790) / 2 + screen.frame.minX
-            let wY = screen.visibleFrame.minY + 80
-            let contentView = NSHostingView(rootView: AreaSelector(screen: scDisplay))
-            contentView.frame = NSRect(x: wX, y: wY, width: 790, height: 90)
-            contentView.focusRingType = .none
-            let areaPanel = NSPanel(contentRect: contentView.frame, styleMask: [.fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
-            areaPanel.collectionBehavior = [.canJoinAllSpaces]
-            areaPanel.setFrame(contentView.frame, display: true)
-            areaPanel.level = .screenSaver
-            areaPanel.title = "Start Recording".local
-            areaPanel.contentView = contentView
-            areaPanel.backgroundColor = .clear
-            areaPanel.titleVisibility = .hidden
-            areaPanel.isReleasedWhenClosed = false
-            areaPanel.titlebarAppearsTransparent = true
-            areaPanel.isMovableByWindowBackground = true
-            //areaPanel.setFrameOrigin(NSPoint(x: wX, y: wY))
-            areaPanel.orderFront(self)
-        }
+        overlayWindow.orderFrontRegardless()
+        overlayWindow.makeKey()
     }
-    
+
+    /// Closes the area selector on every display and removes its key and mouse monitors.
+    func closeAreaSelector() {
+        for w in NSApp.windows where w.title == areaSelectorTitle { w.close() }
+        if let monitor = keyMonitor {
+            NSEvent.removeMonitor(monitor)
+            keyMonitor = nil
+        }
+        stopGlobalMouseMonitor()
+    }
+
     func createCountdownPanel(screen: SCDisplay, action: @escaping () -> Void) {
         guard let screen = screen.nsScreen else { return }
         let countdown = ud.integer(forKey: "countdown")

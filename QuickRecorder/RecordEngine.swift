@@ -5,6 +5,7 @@
 //  Created by apple on 2024/4/17.
 //
 
+import os
 import Foundation
 import UserNotifications
 import ScreenCaptureKit
@@ -448,15 +449,28 @@ extension AppDelegate {
                     }
                 })
             } else {
+                // A fresh engine each time, so its input is bound to the current default
+                // microphone rather than whatever it was bound to last time.
+                SCContext.audioEngine = AVAudioEngine()
                 let input = SCContext.audioEngine.inputNode
                 let inputFormat = input.inputFormat(forBus: 0)
+                micLog.info("mic start: auth=\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue, privacy: .public) device=\(AVCaptureDevice.default(for: .audio)?.localizedName ?? "none", privacy: .public) format=\(inputFormat.description, privacy: .public)")
+                var bufferCount = 0
                 input.installTap(onBus: 0, bufferSize: 1024, format: inputFormat) { buffer, time in
+                    bufferCount += 1
+                    if bufferCount == 1 || bufferCount == 100 {
+                        micLog.info("mic buffer \(bufferCount, privacy: .public): frames=\(buffer.frameLength, privacy: .public) peak=\(buffer.peakLevel, privacy: .public)")
+                    }
                     if SCContext.isPaused || SCContext.startTime == nil { return }
                     if SCContext.micInput.isReadyForMoreMediaData {
                         SCContext.micInput.append(buffer.asSampleBuffer!)
                     }
                 }
-                try! SCContext.audioEngine.start()
+                do {
+                    try SCContext.audioEngine.start()
+                } catch {
+                    micLog.error("mic engine failed to start: \(error.localizedDescription, privacy: .public)")
+                }
             }
         } else {
             AudioRecorder.shared.setupAudioCapture()
@@ -767,5 +781,19 @@ extension AVAudioPCMBuffer {
         ) == noErr else { return nil }
 
         return sampleBuffer
+    }
+}
+
+/// Logs for diagnosing silent microphone tracks:
+/// `log stream --predicate 'subsystem == "codes.kdh.QuickerRecorder"'`
+let micLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "mic")
+
+extension AVAudioPCMBuffer {
+    /// Highest absolute sample value in the first channel (0 = digital silence).
+    var peakLevel: Float {
+        guard let data = floatChannelData, frameLength > 0 else { return -1 }
+        var peak: Float = 0
+        for i in 0..<Int(frameLength) { peak = max(peak, abs(data[0][i])) }
+        return peak
     }
 }

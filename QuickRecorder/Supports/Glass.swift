@@ -26,12 +26,13 @@ extension View {
 /// primary glyph.
 struct GlassCircleButtonStyle: ButtonStyle {
     var diameter: CGFloat = 52
+    var iconSize: CGFloat = 19
     var isSelected = false
     @Environment(\.colorScheme) private var colorScheme
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 19, weight: .medium))
+            .font(.system(size: iconSize, weight: .medium))
             .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
             .frame(width: diameter, height: diameter)
             .background(

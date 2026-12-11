@@ -210,8 +210,21 @@ struct LauncherMoreMenu: View {
 
             Divider().padding(.vertical, 6)
 
-            switchRow("Microphone", symbol: "mic", subtitle: micName, isOn: $recordMic)
-                .disabled(mics.isEmpty)
+            switchRow("Microphone", symbol: "mic", isOn: $recordMic) {
+                if !mics.isEmpty {
+                    Menu {
+                        MicrophonePicker()
+                    } label: {
+                        Text(micName)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.visible)
+                    .fixedSize()
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                }
+            }
+            .disabled(mics.isEmpty)
                 .onChange(of: recordMic) { _, _ in Task { await SCContext.performMicCheck() } }
             switchRow("System audio", symbol: "speaker.wave.2", isOn: $recordWinSound)
             switchRow("Camera overlay", symbol: "video", isOn: $cameraOverlay) {
@@ -307,6 +320,24 @@ struct LauncherMoreMenu: View {
             .modifier(MenuRowStyle())
         }
         .buttonStyle(.plain)
+    }
+}
+
+/// Microphone choice for menus: the system default (showing which device that is) or a
+/// specific input. Stored in `micDevice` ("default" or the device's name).
+struct MicrophonePicker: View {
+    @AppStorage("micDevice") private var micDevice = "default"
+    @State private var mics = SCContext.getMicrophone()
+
+    var body: some View {
+        Picker("Microphone", selection: $micDevice) {
+            Text(String(format: "System default (%@)".local,
+                        AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local)).tag("default")
+            ForEach(mics, id: \.uniqueID) { mic in
+                Text(mic.localizedName).tag(mic.localizedName)
+            }
+        }
+        .pickerStyle(.inline)
     }
 }
 

@@ -3,12 +3,17 @@
 //  QuickRecorder
 //
 //  Created by apple on 2024/4/20.
+//  Redesigned for QuickerRecorder (docs/design-handoff, screen 03): a dimmed overlay
+//  per display with a selection, a size badge, and a glass toolbar that follows it.
 //
 
 import SwiftUI
 import ScreenCaptureKit
 import Quartz
 
+let areaSelectorTitle = "Area Selector".local
+
+/// Dashed frame shown around the area while it records.
 struct DashWindow: View {
     var body: some View {
         ZStack {
@@ -24,229 +29,229 @@ struct DashWindow: View {
     }
 }
 
-struct resizeView: View {
-    private enum Field: Int, Hashable { case width, height }
-    @FocusState private var focusedField: Field?
-    
-    @AppStorage("areaWidth")  private var areaWidth: Int = 600
-    @AppStorage("areaHeight") private var areaHeight: Int = 450
-    @AppStorage("highRes")    private var highRes: Int = 2
-    
-    var appDelegate = AppDelegate.shared
-    var screen: SCDisplay!
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 4) {
-                Text("Area Size:")
-                TextField("", value: $areaWidth, formatter: NumberFormatter())
-                    .frame(width: 60)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField, equals: .width)
-                    .onChange(of: areaWidth) { newValue in
-                        if !appDelegate.isResizing {
-                            areaWidth = min(max(newValue, 1), screen.width)
-                            resize()
-                        }
-                    }
-                Image(systemName: "xmark").font(.system(size: 10, weight: .medium))
-                TextField("", value: $areaHeight, formatter: NumberFormatter())
-                    .frame(width: 60)
-                    .textFieldStyle(.roundedBorder)
-                    .focused($focusedField, equals: .height)
-                    .onChange(of: areaHeight) { newValue in
-                        if !appDelegate.isResizing {
-                            areaHeight = min(max(newValue, 1), screen.height)
-                            resize()
-                        }
-                    }
-            }
-            HStack(spacing: 4) {
-                Text("Output Size:")
-                let scale = Int(screen.nsScreen!.backingScaleFactor)
-                Text(" \(highRes == 2 ? areaWidth * scale : areaWidth) x \(highRes == 2 ? areaHeight * scale : areaHeight)")
-            }
-        }.onAppear{ focusedField = .width }
-    }
-    
-    func resize() {
-        closeAllWindow(except: "Start Recording".local)
-        AppDelegate.shared.showAreaSelector(size: NSSize(width: areaWidth, height: areaHeight), noPanel: true)
+// MARK: - Model
+
+/// Aspect ratios offered by the toolbar's pop-up. Remembered in `areaAspect`.
+enum AreaAspect: String, CaseIterable, Identifiable {
+    case free, wide = "16:9", standard = "4:3", square = "1:1", portrait = "9:16"
+
+    var id: String { rawValue }
+    var title: String { self == .free ? "Free".local : rawValue }
+    /// Width divided by height, or nil for no constraint.
+    var ratio: CGFloat? {
+        switch self {
+        case .free: return nil
+        case .wide: return 16.0 / 9.0
+        case .standard: return 4.0 / 3.0
+        case .square: return 1
+        case .portrait: return 9.0 / 16.0
+        }
     }
 }
 
-struct AreaSelector: View {
-    @State private var isPopoverShowing = false
-    @State private var resizePopoverShowing = false
-    @State private var autoStop = 0
-    @State private var nsWindow: NSWindow?
-    
-    var screen: SCDisplay!
-    var appDelegate = AppDelegate.shared
-    
-    var body: some View {
-        ZStack {
-            Color(nsColor: NSColor.windowBackgroundColor)
-                .cornerRadius(10)
-            VStack {
-                HStack(spacing: 6) {
-                    Spacer()
-                    Button(action: {
-                        nsWindow?.close()
-                        for w in NSApp.windows.filter({$0.title == "Area Selector".local }) { w.close() }
-                        appDelegate.stopGlobalMouseMonitor()
-                        WindowHighlighter.shared.registerMouseMonitor(mode: 2)
-                    }, label: {
-                        VStack(spacing:0){
-                            ZStack {
-                                Image(systemName: "circle.fill")
-                                    .font(.system(size: 36))
-                                    .foregroundStyle(.green)
-                                Image("window.select")
-                                    .resizable().scaledToFit()
-                                    .foregroundStyle(.black)
-                                    .frame(width: 27)
-                                    .offset(y: 0.5)
-                                    .blendMode(.destinationOut)
-                            }
-                            .compositingGroup()
-                            .frame(width: 42, height: 41)
-                            Text("Window Area")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 12))
-                        }
-                    }).buttonStyle(.plain)
-                    Button(action: {
-                        resizePopoverShowing = true
-                    }, label: {
-                        VStack{
-                            Image(systemName: "viewfinder.circle.fill")
-                                .font(.system(size: 36))
-                                .foregroundStyle(.blue)
-                            Text("Resize")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 12))
-                        }
-                    })
-                    .buttonStyle(.plain)
-                    .sheet(isPresented: $resizePopoverShowing, content: {
-                        HStack(spacing: 10) {
-                            Button(action: {
-                                resizePopoverShowing = false
-                            }, label: {
-                                VStack{
-                                    Image(systemName: "arrow.uturn.backward.circle.fill")
-                                        .font(.system(size: 30))
-                                        .foregroundStyle(.secondary)
-                                    Text("Back")
-                                        .foregroundStyle(.secondary)
-                                        .font(.system(size: 12))
-                                }
-                                
-                            }).buttonStyle(.plain)
-                            resizeView(screen: screen)
-                        }.padding()
-                    })
-                    Spacer()
-                    OptionsView().padding(.horizontal, 10)
-                    Spacer()
-                    Button(action: {
-                        isPopoverShowing = true
-                    }, label: {
-                        Image(systemName: "timer")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.blue)
-                    })
-                    .buttonStyle(.plain)
-                    .padding(.top, 42.5)
-                    .popover(isPresented: $isPopoverShowing, arrowEdge: .bottom, content: {
-                        HStack {
-                            Text(" Stop after".local)
-                            TextField("", value: $autoStop, formatter: NumberFormatter())
-                                .textFieldStyle(RoundedBorderTextFieldStyle())
-                            Stepper("", value: $autoStop)
-                                .padding(.leading, -10)
-                            Text("minutes ".local)
-                        }
-                        .fixedSize()
-                        .padding()
-                    })
-                    Button(action: {
-                        startRecording()
-                    }, label: {
-                        VStack{
-                            Image(systemName: "record.circle.fill")
-                                .font(.system(size: 36))
-                                .foregroundStyle(.red)
-                            Text("Start")
-                                .foregroundStyle(.secondary)
-                                .font(.system(size: 12))
-                        }
-                    }).buttonStyle(.plain)
-                    Spacer()
-                }
-            }.padding(.horizontal, 10)
-            Button(action: {
-                /*for w in NSApp.windows.filter({ $0.title == "Area Selector".local || $0.title == "Start Recording".local}) { w.close() }
-                if let monitor = keyMonitor {
-                    NSEvent.removeMonitor(monitor)
-                    keyMonitor = nil
-                }
-                appDelegate.stopGlobalMouseMonitor()*/
-                nsWindow?.close()
-            }, label: {
-                Image(systemName: "x.circle")
-                    .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(.secondary)
-            })
-            .buttonStyle(.plain)
-            .padding(.top, -39)
-            .padding(.leading, -389)
-            .keyboardShortcut(.cancelAction)
-        }
-        .focusable(false)
-        .frame(width: 790, height: 90)
-        .background(WindowAccessor(onWindowOpen: { w in nsWindow = w }, onWindowClose: {
-            DispatchQueue.main.async {
-                // When the selector moves to another display, its replacement is already
-                // open by the time this runs. Tearing down here would close the new
-                // display's overlay (so no box can be drawn) and stop the monitors.
-                if NSApp.windows.contains(where: { $0.title == "Start Recording".local && $0.isVisible }) { return }
-                for w in NSApp.windows.filter({ $0.title == "Area Selector".local }) { w.close() }
-                if let monitor = keyMonitor {
-                    NSEvent.removeMonitor(monitor)
-                    keyMonitor = nil
-                }
-                appDelegate.stopGlobalMouseMonitor()
-            }
-        }))
+/// State shared by one display's overlay and its toolbar.
+final class AreaSelectionModel: ObservableObject {
+    @Published var rect: NSRect?
+    @Published var aspect = AreaAspect(rawValue: ud.string(forKey: "areaAspect") ?? "") ?? .free {
+        didSet { ud.set(aspect.rawValue, forKey: "areaAspect") }
     }
-    
-    func startRecording() {
-        // A zero-sized area crashes AVAssetWriter, so refuse it while the selector is still open.
-        guard let area = SCContext.screenArea, area.width >= 1, area.height >= 1 else { NSSound.beep(); return }
-        closeAllWindow()
-        appDelegate.stopGlobalMouseMonitor()
-        var window = NSWindow()
-        guard let nsScreen = screen.nsScreen else { return }
-        let frame = NSRect(x: Int(area.origin.x + nsScreen.frame.minX - 4),
-                           y: Int(area.origin.y + nsScreen.frame.minY - 4),
-                           width: Int(area.width + 8), height: Int(area.height + 8))
-        window = NSWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
-        window.hasShadow = false
-        window.level = .screenSaver
-        window.ignoresMouseEvents = true
-        window.isReleasedWhenClosed = false
-        window.title = "Area Overlayer".local
-        window.backgroundColor = NSColor.clear
-        window.contentView = NSHostingView(rootView: DashWindow())
-        window.orderFront(self)
-        appDelegate.createCountdownPanel(screen: screen) {
-            SCContext.autoStop = autoStop
-            appDelegate.prepRecord(type: "area", screens: screen, windows: nil, applications: nil)
+    /// "Stop after" minutes for this recording (0 = off), like the old timer popover.
+    @Published var autoStop = 0
+    weak var overlay: ScreenshotOverlayView?
+}
+
+// MARK: - Toolbar
+
+struct AreaToolbar: View {
+    @ObservedObject var model: AreaSelectionModel
+
+    @AppStorage("recordMic")      private var recordMic = false
+    @AppStorage("recordWinSound") private var recordWinSound = true
+    @AppStorage("cameraOverlay")  private var cameraOverlay = false
+    @AppStorage("countdown")      private var countdown = 0
+
+    private var hasSelection: Bool { model.rect != nil }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                aspectMenu
+                sizeField("W", value: Int(model.rect?.width ?? 0)) { model.overlay?.setSize(width: CGFloat($0), height: nil) }
+                sizeField("H", value: Int(model.rect?.height ?? 0)) { model.overlay?.setSize(width: nil, height: CGFloat($0)) }
+
+                Divider().frame(height: 26).padding(.horizontal, 2)
+
+                HStack(spacing: 0) {
+                    toggleButton("mic", label: "Microphone", isOn: $recordMic)
+                        .onChange(of: recordMic) { _, _ in Task { await SCContext.performMicCheck() } }
+                    Menu {
+                        MicrophonePicker()
+                    } label: {
+                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .frame(width: 16, height: 36)
+                    .accessibilityLabel("Choose microphone".local)
+                    .help("Choose microphone".local)
+                }
+                toggleButton("speaker.wave.2", label: "System audio", isOn: $recordWinSound)
+                toggleButton("video", label: "Camera overlay", isOn: $cameraOverlay)
+                timerMenu
+                Button { model.overlay?.switchToWindowPicking() } label: { Image(systemName: "macwindow") }
+                    .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15))
+                    .accessibilityLabel("Record a window instead".local)
+                    .help("Record a window instead: click the window to record".local)
+
+                Spacer(minLength: 4)
+
+                Button("Cancel") { model.overlay?.cancel() }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 10)
+                    .frame(height: 36)
+                    .contentShape(Rectangle())
+                    .help("Cancel (Esc)".local)
+                recordButton
+            }
+            .font(.system(size: 13))
+            .padding(.horizontal, 12)
+            .frame(width: 720, height: 60)
+            .glassCapsule()
+
+            Text(hasSelection
+                 ? "Drag to adjust · Space to move · Return to record · Esc to cancel".local
+                 : "Drag to select an area · Esc to cancel".local)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.white)
+                .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
+        }
+        .padding(12) // room for the glass shadow
+        .fixedSize()
+    }
+
+    private var aspectMenu: some View {
+        Menu {
+            ForEach(AreaAspect.allCases) { aspect in
+                Button {
+                    model.overlay?.setAspect(aspect)
+                } label: {
+                    if aspect == model.aspect { Label(aspect.title, systemImage: "checkmark") } else { Text(aspect.title) }
+                }
+            }
+        } label: {
+            Text(model.aspect.title).monospacedDigit()
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(Capsule().fill(Color.primary.opacity(0.08)))
+        .help("Aspect ratio".local)
+    }
+
+    private func sizeField(_ label: String, value: Int, set: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 6) {
+            Text(label).foregroundStyle(.secondary)
+            TextField(label, value: Binding(get: { value }, set: set), format: .number.grouping(.never))
+                .textFieldStyle(.plain)
+                .labelsHidden()
+                .monospacedDigit()
+                .frame(width: 44)
+                .onSubmit { model.overlay?.focusOverlay() }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: 36)
+        .background(Capsule().fill(Color.primary.opacity(0.08)))
+        .disabled(!hasSelection)
+        .opacity(hasSelection ? 1 : 0.5)
+        .accessibilityLabel(label == "W" ? "Width".local : "Height".local)
+    }
+
+    private func toggleButton(_ symbol: String, label: String, isOn: Binding<Bool>) -> some View {
+        Button { isOn.wrappedValue.toggle() } label: { Image(systemName: symbol) }
+            .buttonStyle(GlassCircleButtonStyle(diameter: 36, iconSize: 15, isSelected: isOn.wrappedValue))
+            .accessibilityLabel(label.local)
+            .accessibilityValue(isOn.wrappedValue ? "On".local : "Off".local)
+            .help(label.local)
+    }
+
+    private var timerMenu: some View {
+        Menu {
+            Picker("Countdown", selection: $countdown) {
+                Text("No countdown").tag(0)
+                if ![0, 3, 5, 10].contains(countdown) { Text("\(countdown) seconds").tag(countdown) }
+                Text("3 seconds").tag(3)
+                Text("5 seconds").tag(5)
+                Text("10 seconds").tag(10)
+            }
+            .pickerStyle(.inline)
+            Picker("Stop after", selection: $model.autoStop) {
+                Text("Don't stop").tag(0)
+                ForEach([1, 5, 10, 15, 30, 60], id: \.self) { minutes in
+                    Text(String(format: "%d min".local, minutes)).tag(minutes)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "timer")
+                if countdown > 0 { Text("\(countdown)s").monospacedDigit() }
+            }
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .padding(.horizontal, 10)
+        .frame(height: 36)
+        .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || model.autoStop > 0 ? 0.15 : 0)))
+        .help("Countdown and stop timer".local)
+    }
+
+    private var recordButton: some View {
+        Button { model.overlay?.record() } label: {
+            HStack(spacing: 7) {
+                Circle().stroke(.white, lineWidth: 2).frame(width: 13, height: 13)
+                Text("Record").fontWeight(.semibold)
+            }
+            .foregroundStyle(.white)
+            .padding(.horizontal, 16)
+            .frame(height: 38)
+            .background(Capsule().fill(Color(nsColor: .systemRed)))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .disabled(!hasSelection)
+        .opacity(hasSelection ? 1 : 0.5)
+        .help("Record (Return)".local)
+    }
+}
+
+/// The "1280 × 720" badge above the selection's top-left corner.
+struct AreaSizeBadge: View {
+    @ObservedObject var model: AreaSelectionModel
+
+    var body: some View {
+        if let rect = model.rect {
+            Text("\(Int(rect.width)) × \(Int(rect.height))")
+                .font(.system(size: 12, weight: .semibold))
+                .monospacedDigit()
+                .foregroundStyle(.white)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(.black.opacity(0.75)))
+                .fixedSize()
         }
     }
 }
+
+/// A hosting view that never takes mouse events, so the badge doesn't block dragging.
+final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+// MARK: - Overlay
 
 class ScreenshotOverlayView: NSView {
     /// Boxes drawn on each display (by screen name) since the selector opened, so
@@ -254,13 +259,15 @@ class ScreenshotOverlayView: NSView {
     /// Cleared each time the selector opens, which then starts with no box.
     static var sessionAreas = [String: NSRect]()
 
-    @AppStorage("areaWidth") private var areaWidth: Int = 600
-    @AppStorage("areaHeight") private var areaHeight: Int = 450
-    
+    let model = AreaSelectionModel()
+    private var toolbarHost: NSHostingView<AreaToolbar>!
+    private var badgeHost: PassthroughHostingView<AreaSizeBadge>!
+
     var selectionRect: NSRect? {
         didSet {
-            updateMaskLayer()
-            updateSelectionLayer()
+            updateShapes()
+            model.rect = selectionRect
+            layoutAccessories()
         }
     }
     var initialLocation: NSPoint?
@@ -271,21 +278,23 @@ class ScreenshotOverlayView: NSView {
     var rectAtMouseDown: NSRect?
     /// Smallest area that can be recorded, in points.
     let minimumSelection: CGFloat = 10
-    var size: NSSize
-    var force: Bool
+    /// Space is held: dragging moves the selection instead of resizing or drawing.
+    var spaceDown = false
 
     let controlPointSize: CGFloat = 10.0
-    let controlPointColor: NSColor = NSColor.systemYellow
 
-    private var maskLayer: CAShapeLayer?
-    private var selectionLayer: CAShapeLayer?
-    private var controlPointLayers: [CAShapeLayer] = []
+    /// Holds the dimming, border and handles, below the toolbar and badge subviews.
+    private let shapesLayer = CALayer()
 
-    init(frame: CGRect, size: NSSize, force: Bool) {
-        self.size = size
-        self.force = force
+    override init(frame: CGRect) {
         super.init(frame: frame)
         wantsLayer = true
+        layer?.insertSublayer(shapesLayer, at: 0)
+        model.overlay = self
+        badgeHost = PassthroughHostingView(rootView: AreaSizeBadge(model: model))
+        toolbarHost = NSHostingView(rootView: AreaToolbar(model: model))
+        addSubview(badgeHost)
+        addSubview(toolbarHost)
     }
 
     required init?(coder: NSCoder) {
@@ -295,6 +304,7 @@ class ScreenshotOverlayView: NSView {
     // Drawing should start on the very first click, even though the app usually isn't
     // active when the selector opens (hotkey, menu bar).
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override var acceptsFirstResponder: Bool { true }
 
     // Cursor rects only apply in the active app's key window; a tracking area that is
     // always active keeps the crosshair however the selector was opened.
@@ -303,215 +313,211 @@ class ScreenshotOverlayView: NSView {
         trackingAreas.forEach { removeTrackingArea($0) }
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved, .cursorUpdate], owner: self))
     }
-    override func cursorUpdate(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseEntered(with event: NSEvent) { NSCursor.crosshair.set() }
-    override func mouseMoved(with event: NSEvent) { NSCursor.crosshair.set() }
+    override func cursorUpdate(with event: NSEvent) { updateCursor(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseEntered(with event: NSEvent) { updateCursor(at: convert(event.locationInWindow, from: nil)) }
+    override func mouseMoved(with event: NSEvent) { updateCursor(at: convert(event.locationInWindow, from: nil)) }
+
+    private func updateCursor(at point: NSPoint) {
+        if toolbarHost.frame.contains(point) {
+            NSCursor.arrow.set()
+        } else if spaceDown || (selectionRect?.contains(point) ?? false && handleForPoint(point) == .none) {
+            NSCursor.openHand.set()
+        } else {
+            NSCursor.crosshair.set()
+        }
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if force {
-            // Opened from the Resize sheet with an explicit size: centre a box of that size.
-            selectionRect = NSRect(x: (self.frame.width - size.width) / 2, y: (self.frame.height - size.height) / 2, width: size.width, height: size.height)
-        } else if let name = self.window?.screen?.localizedName, let area = Self.sessionAreas[name], bounds.contains(area) {
+        guard window != nil else { return }
+        if let name = window?.screen?.localizedName, let area = Self.sessionAreas[name], bounds.contains(area) {
             selectionRect = area
         } else {
             // No preset box: the screen dims and you drag to draw one straight away.
             selectionRect = nil
         }
-        if self.window != nil {
-            if let rect = selectionRect {
-                areaWidth = Int(rect.width)
-                areaHeight = Int(rect.height)
-            }
-            SCContext.screenArea = selectionRect
-        }
-        updateMaskLayer()
-        updateSelectionLayer()
-        setupControlPoints()
+        SCContext.screenArea = selectionRect
+        window?.makeFirstResponder(self)
     }
 
-     private func updateMaskLayer() {
-        maskLayer?.removeFromSuperlayer()
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateShapes()
+    }
 
-         let path = CGMutablePath()
-         path.addRect(bounds)
-         if let rect = selectionRect { path.addRect(rect) }
+    // MARK: Drawing
 
-         let mask = CAShapeLayer()
-         mask.path = path
-         mask.fillRule = .evenOdd
-         mask.fillColor = NSColor.black.withAlphaComponent(0.5).cgColor
-         self.layer?.addSublayer(mask)
-         maskLayer = mask
-     }
+    private func updateShapes() {
+        shapesLayer.frame = bounds
+        shapesLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
 
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        let dim = CAShapeLayer()
+        let path = CGMutablePath()
+        path.addRect(bounds)
+        if let rect = selectionRect { path.addRect(rect) }
+        dim.path = path
+        dim.fillRule = .evenOdd
+        dim.fillColor = NSColor.black.withAlphaComponent(isDark ? 0.55 : 0.42).cgColor
+        shapesLayer.addSublayer(dim)
 
-    private func updateSelectionLayer() {
-        selectionLayer?.removeFromSuperlayer()
-        controlPointLayers.forEach{
-           $0.removeFromSuperlayer()
-        }
-        controlPointLayers.removeAll()
-        
         guard let rect = selectionRect else { return }
-    
-        let path = CGPath(rect: rect, transform: nil)
-    
-        let shapeLayer = CAShapeLayer()
-        shapeLayer.path = path
-        shapeLayer.fillColor = NSColor.init(white: 1, alpha: 0.01).cgColor
-        shapeLayer.strokeColor = NSColor.white.cgColor
-        shapeLayer.lineWidth = 4.0
-        shapeLayer.lineDashPattern = [4,4]
-    
-        self.layer?.addSublayer(shapeLayer)
-        self.selectionLayer = shapeLayer
-    
-        setupControlPoints()
-    }
-    
-    private func setupControlPoints() {
-      guard let rect = selectionRect else { return }
-        
-      for handle in ResizeHandle.allCases {
-        if let point = controlPointForHandle(handle, inRect: rect) {
-             let controlPointRect = NSRect(origin: point, size: CGSize(width: controlPointSize, height: controlPointSize))
-              let controlPointPath = CGPath(ellipseIn: controlPointRect, transform: nil)
-              
-              let controlLayer = CAShapeLayer()
-              controlLayer.path = controlPointPath
-              controlLayer.fillColor = controlPointColor.cgColor
-            
-             layer?.addSublayer(controlLayer)
-             controlPointLayers.append(controlLayer)
+        let border = CAShapeLayer()
+        border.path = CGPath(rect: rect, transform: nil)
+        // Not fully clear: macOS passes clicks on fully transparent parts of a window
+        // through to the app underneath, so the box couldn't be dragged.
+        border.fillColor = NSColor.white.withAlphaComponent(0.01).cgColor
+        border.strokeColor = NSColor.white.cgColor
+        border.lineWidth = 1.5
+        shapesLayer.addSublayer(border)
+
+        for handle in ResizeHandle.allCases {
+            guard let point = controlPointForHandle(handle, inRect: rect) else { continue }
+            let dot = CAShapeLayer()
+            dot.path = CGPath(ellipseIn: NSRect(origin: point, size: CGSize(width: controlPointSize, height: controlPointSize)), transform: nil)
+            dot.fillColor = NSColor.white.cgColor
+            dot.strokeColor = NSColor.black.withAlphaComponent(0.35).cgColor
+            dot.lineWidth = 0.5
+            shapesLayer.addSublayer(dot)
         }
-      }
     }
+
+    /// Keeps the toolbar where the launcher bar sits (bottom centre of the display, just
+    /// above the Dock), so it replaces the launcher instead of following the box. The
+    /// size badge sits above the selection's top-left corner.
+    private func layoutAccessories() {
+        guard let toolbarHost, let badgeHost else { return }
+        let margin: CGFloat = 16
+        let toolbarSize = toolbarHost.fittingSize
+        // The launcher bar's bottom edge is 80pt above the visible frame's bottom (see
+        // AppDelegate.showLauncher). The hosting view here is 12pt padding, the hint line
+        // and 10pt spacing below the capsule: height - 72 in all.
+        let visibleBottom = window?.screen.map { $0.visibleFrame.minY - $0.frame.minY } ?? 0
+        var origin = NSPoint(x: bounds.midX - toolbarSize.width / 2,
+                             y: visibleBottom + 80 - (toolbarSize.height - 72))
+        origin.x = min(max(origin.x, margin), bounds.maxX - toolbarSize.width - margin)
+        origin.y = min(max(origin.y, margin), bounds.maxY - toolbarSize.height - margin)
+        toolbarHost.frame = NSRect(origin: origin, size: toolbarSize)
+
+        let badgeSize = badgeHost.fittingSize
+        if let rect = selectionRect {
+            var badgeOrigin = NSPoint(x: rect.minX, y: rect.maxY + 6)
+            if badgeOrigin.y + badgeSize.height > bounds.maxY { badgeOrigin.y = rect.maxY - badgeSize.height - 6 }
+            badgeOrigin.x = min(max(badgeOrigin.x, 4), bounds.maxX - badgeSize.width - 4)
+            badgeHost.frame = NSRect(origin: badgeOrigin, size: badgeSize)
+            badgeHost.isHidden = false
+        } else {
+            badgeHost.isHidden = true
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        updateShapes()
+        layoutAccessories()
+    }
+
+    // MARK: Handles
 
     func handleForPoint(_ point: NSPoint) -> ResizeHandle {
         guard let rect = selectionRect else { return .none }
-
         for handle in ResizeHandle.allCases {
-            if let controlPoint = controlPointForHandle(handle, inRect: rect), NSRect(origin: controlPoint, size: CGSize(width: controlPointSize, height: controlPointSize)).contains(point) {
+            // A bit larger than the drawn dot, so the handles are easy to grab.
+            if let controlPoint = controlPointForHandle(handle, inRect: rect),
+               NSRect(origin: controlPoint, size: CGSize(width: controlPointSize, height: controlPointSize)).insetBy(dx: -5, dy: -5).contains(point) {
                 return handle
             }
         }
         return .none
     }
 
+    /// Origin of the handle's dot, centred on the corner or edge midpoint.
     func controlPointForHandle(_ handle: ResizeHandle, inRect rect: NSRect) -> NSPoint? {
+        let half = controlPointSize / 2
+        let center: NSPoint
         switch handle {
-        case .topLeft:
-            return NSPoint(x: rect.minX - controlPointSize / 2 - 1, y: rect.maxY - controlPointSize / 2 + 1)
-        case .top:
-            return NSPoint(x: rect.midX - controlPointSize / 2, y: rect.maxY - controlPointSize / 2 + 1)
-        case .topRight:
-            return NSPoint(x: rect.maxX - controlPointSize / 2 + 1, y: rect.maxY - controlPointSize / 2 + 1)
-        case .right:
-            return NSPoint(x: rect.maxX - controlPointSize / 2 + 1, y: rect.midY - controlPointSize / 2)
-        case .bottomRight:
-            return NSPoint(x: rect.maxX - controlPointSize / 2 + 1, y: rect.minY - controlPointSize / 2 - 1)
-        case .bottom:
-            return NSPoint(x: rect.midX - controlPointSize / 2, y: rect.minY - controlPointSize / 2 - 1)
-        case .bottomLeft:
-            return NSPoint(x: rect.minX - controlPointSize / 2 - 1, y: rect.minY - controlPointSize / 2 - 1)
-        case .left:
-            return NSPoint(x: rect.minX - controlPointSize / 2 - 1, y: rect.midY - controlPointSize / 2)
-        case .none:
-            return nil
+        case .topLeft: center = NSPoint(x: rect.minX, y: rect.maxY)
+        case .top: center = NSPoint(x: rect.midX, y: rect.maxY)
+        case .topRight: center = NSPoint(x: rect.maxX, y: rect.maxY)
+        case .right: center = NSPoint(x: rect.maxX, y: rect.midY)
+        case .bottomRight: center = NSPoint(x: rect.maxX, y: rect.minY)
+        case .bottom: center = NSPoint(x: rect.midX, y: rect.minY)
+        case .bottomLeft: center = NSPoint(x: rect.minX, y: rect.minY)
+        case .left: center = NSPoint(x: rect.minX, y: rect.midY)
+        case .none: return nil
         }
+        return NSPoint(x: center.x - half, y: center.y - half)
     }
+
+    // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
         let location = convert(event.locationInWindow, from: nil)
         initialLocation = location
         lastMouseLocation = location
         rectAtMouseDown = selectionRect
-        activeHandle = handleForPoint(location)
-        if let rect = selectionRect, NSPointInRect(location, rect) { dragIng = true }
-        AppDelegate.shared.isResizing = true
+        activeHandle = spaceDown ? .none : handleForPoint(location)
+        if let rect = selectionRect, spaceDown || NSPointInRect(location, rect) { dragIng = true }
+        window?.makeFirstResponder(self)
     }
 
     override func mouseDragged(with event: NSEvent) {
-        guard var initialLocation = initialLocation else { return }
+        guard let initialLocation else { return }
         let currentLocation = convert(event.locationInWindow, from: nil)
-        if activeHandle != .none {
+        let lastLocation = lastMouseLocation ?? currentLocation
+        let ratio = model.aspect.ratio
 
-            // Calculate new rectangle size and position
-            var newRect = selectionRect ?? CGRect.zero
-
-            // Get last mouse location
-            let lastLocation = lastMouseLocation ?? currentLocation
-
+        if (dragIng || spaceDown), var rect = selectionRect {
+            // Move: by the pointer's movement since the last event, kept on screen.
+            rect.origin.x = min(max(0, rect.origin.x + currentLocation.x - lastLocation.x), bounds.width - rect.width)
+            rect.origin.y = min(max(0, rect.origin.y + currentLocation.y - lastLocation.y), bounds.height - rect.height)
+            selectionRect = rect
+        } else if activeHandle != .none, var newRect = selectionRect {
             let deltaX = currentLocation.x - lastLocation.x
             let deltaY = currentLocation.y - lastLocation.y
-
+            let minSide: CGFloat = 20
             switch activeHandle {
             case .topLeft:
-                newRect.origin.x = min(newRect.origin.x + newRect.size.width - 20, newRect.origin.x + deltaX)
-                newRect.size.width = max(20, newRect.size.width - deltaX)
-                newRect.size.height = max(20, newRect.size.height + deltaY)
+                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
+                newRect.size.width = max(minSide, newRect.size.width - deltaX)
+                newRect.size.height = max(minSide, newRect.size.height + deltaY)
             case .top:
-                newRect.size.height = max(20, newRect.size.height + deltaY)
+                newRect.size.height = max(minSide, newRect.size.height + deltaY)
             case .topRight:
-                newRect.size.width = max(20, newRect.size.width + deltaX)
-                newRect.size.height = max(20, newRect.size.height + deltaY)
+                newRect.size.width = max(minSide, newRect.size.width + deltaX)
+                newRect.size.height = max(minSide, newRect.size.height + deltaY)
             case .right:
-                newRect.size.width = max(20, newRect.size.width + deltaX)
+                newRect.size.width = max(minSide, newRect.size.width + deltaX)
             case .bottomRight:
-                newRect.origin.y = min(newRect.origin.y + newRect.size.height - 20, newRect.origin.y + deltaY)
-                newRect.size.width = max(20, newRect.size.width + deltaX)
-                newRect.size.height = max(20, newRect.size.height - deltaY)
+                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
+                newRect.size.width = max(minSide, newRect.size.width + deltaX)
+                newRect.size.height = max(minSide, newRect.size.height - deltaY)
             case .bottom:
-                newRect.origin.y = min(newRect.origin.y + newRect.size.height - 20, newRect.origin.y + deltaY)
-                newRect.size.height = max(20, newRect.size.height - deltaY)
+                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
+                newRect.size.height = max(minSide, newRect.size.height - deltaY)
             case .bottomLeft:
-                newRect.origin.y = min(newRect.origin.y + newRect.size.height - 20, newRect.origin.y + deltaY)
-                newRect.origin.x = min(newRect.origin.x + newRect.size.width - 20, newRect.origin.x + deltaX)
-                newRect.size.width = max(20, newRect.size.width - deltaX)
-                newRect.size.height = max(20, newRect.size.height - deltaY)
+                newRect.origin.y = min(newRect.maxY - minSide, newRect.origin.y + deltaY)
+                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
+                newRect.size.width = max(minSide, newRect.size.width - deltaX)
+                newRect.size.height = max(minSide, newRect.size.height - deltaY)
             case .left:
-                newRect.origin.x = min(newRect.origin.x + newRect.size.width - 20, newRect.origin.x + deltaX)
-                newRect.size.width = max(20, newRect.size.width - deltaX)
-            default:
+                newRect.origin.x = min(newRect.maxX - minSide, newRect.origin.x + deltaX)
+                newRect.size.width = max(minSide, newRect.size.width - deltaX)
+            case .none:
                 break
             }
-            self.selectionRect = newRect
-            initialLocation = currentLocation // Update initial location for continuous dragging
-            lastMouseLocation = currentLocation // Update last mouse location
-            areaWidth = Int(selectionRect!.width)
-            areaHeight = Int(selectionRect!.height)
+            if let ratio { newRect = constrain(newRect, ratio: ratio, handle: activeHandle) }
+            selectionRect = newRect.intersection(bounds)
         } else {
-            if dragIng {
-                dragIng = true
-                // 计算移动偏移量
-                let deltaX = currentLocation.x - initialLocation.x
-                let deltaY = currentLocation.y - initialLocation.y
-
-                // 更新矩形位置
-                let x = self.selectionRect?.origin.x
-                let y = self.selectionRect?.origin.y
-                let w = self.selectionRect?.size.width
-                let h = self.selectionRect?.size.height
-                self.selectionRect?.origin.x = min(max(0.0, x! + deltaX), self.frame.width - w!)
-                self.selectionRect?.origin.y = min(max(0.0, y! + deltaY), self.frame.height - h!)
-                initialLocation = currentLocation
-            } else {
-                //dragIng = false
-                // 创建新矩形
-                let maxFrame = bounds
-                let origin = NSPoint(x: max(maxFrame.origin.x, min(initialLocation.x, currentLocation.x)), y: max(maxFrame.origin.y, min(initialLocation.y, currentLocation.y)))
-                var maxH = abs(currentLocation.y - initialLocation.y)
-                var maxW = abs(currentLocation.x - initialLocation.x)
-                if currentLocation.y < maxFrame.origin.y { maxH = initialLocation.y }
-                if currentLocation.x < maxFrame.origin.x { maxW = initialLocation.x }
-                let size = NSSize(width: maxW, height: maxH)
-                self.selectionRect = NSIntersectionRect(maxFrame, NSRect(origin: origin, size: size))
-                areaWidth = Int(selectionRect!.width)
-                areaHeight = Int(selectionRect!.height)
-                //initialLocation = currentLocation
+            // Draw a new box from the mouse-down point.
+            var width = abs(currentLocation.x - initialLocation.x)
+            var height = abs(currentLocation.y - initialLocation.y)
+            if let ratio {
+                if width / max(height, 1) > ratio { width = height * ratio } else { height = width / ratio }
             }
-            self.initialLocation = initialLocation
+            let x = currentLocation.x >= initialLocation.x ? initialLocation.x : initialLocation.x - width
+            let y = currentLocation.y >= initialLocation.y ? initialLocation.y : initialLocation.y - height
+            selectionRect = NSRect(x: x, y: y, width: width, height: height).intersection(bounds)
         }
         lastMouseLocation = currentLocation
     }
@@ -520,42 +526,145 @@ class ScreenshotOverlayView: NSView {
         initialLocation = nil
         activeHandle = .none
         dragIng = false
-        AppDelegate.shared.isResizing = false
         // A click outside the box (or a tiny drag) starts a new, near-empty selection.
         // Keep the previous one instead; a zero-width area crashes the recorder.
         if let rect = selectionRect, rect.width < minimumSelection || rect.height < minimumSelection {
             selectionRect = rectAtMouseDown // nil if there was no box yet
-            if let previous = rectAtMouseDown {
-                areaWidth = Int(previous.width)
-                areaHeight = Int(previous.height)
-            }
         }
         rectAtMouseDown = nil
-        if let rect = selectionRect {
-            SCContext.screenArea = rect
-            // Remember it for this display, so switching away and back restores it.
-            if let name = window?.screen?.localizedName { Self.sessionAreas[name] = rect }
+        rememberSelection()
+    }
+
+    /// Applies an aspect ratio after a handle drag, keeping the edge opposite the handle.
+    private func constrain(_ rect: NSRect, ratio: CGFloat, handle: ResizeHandle) -> NSRect {
+        var r = rect
+        switch handle {
+        case .top, .bottom:
+            // Height leads; width follows, centred.
+            let width = r.height * ratio
+            r.origin.x = r.midX - width / 2
+            r.size.width = width
+        case .bottomLeft, .bottomRight:
+            // Bottom corners: keep the top edge.
+            let height = r.width / ratio
+            r.origin.y = r.maxY - height
+            r.size.height = height
+        default:
+            // Top handles and left/right: keep the bottom edge.
+            r.size.height = r.width / ratio
+        }
+        return r
+    }
+
+    private func rememberSelection() {
+        SCContext.screenArea = selectionRect
+        // Remember it for this display, so switching away and back restores it.
+        if let rect = selectionRect, let name = window?.screen?.localizedName { Self.sessionAreas[name] = rect }
+    }
+
+    // MARK: Toolbar actions
+
+    func focusOverlay() { window?.makeFirstResponder(self) }
+
+    /// From the W / H fields. With an aspect ratio, the other side follows. Keeps the
+    /// top-left corner where it is.
+    func setSize(width: CGFloat?, height: CGFloat?) {
+        guard var rect = selectionRect else { return }
+        let top = rect.maxY
+        var w = width ?? rect.width
+        var h = height ?? rect.height
+        if let ratio = model.aspect.ratio {
+            if width != nil { h = w / ratio } else { w = h * ratio }
+        }
+        w = min(max(w, minimumSelection), bounds.width)
+        h = min(max(h, minimumSelection), bounds.height)
+        rect.size = CGSize(width: w, height: h)
+        rect.origin.y = top - h
+        rect.origin.x = min(rect.origin.x, bounds.width - w)
+        rect.origin.y = min(max(rect.origin.y, 0), bounds.height - h)
+        selectionRect = rect
+        rememberSelection()
+    }
+
+    /// From the aspect pop-up: reshapes the current box around its centre.
+    func setAspect(_ aspect: AreaAspect) {
+        model.aspect = aspect
+        guard let ratio = aspect.ratio, var rect = selectionRect else { return }
+        var w = rect.width
+        var h = w / ratio
+        if h > bounds.height * 0.95 { h = bounds.height * 0.95; w = h * ratio }
+        if w > bounds.width * 0.95 { w = bounds.width * 0.95; h = w / ratio }
+        rect = NSRect(x: rect.midX - w / 2, y: rect.midY - h / 2, width: w, height: h)
+        rect.origin.x = min(max(rect.origin.x, 0), bounds.width - w)
+        rect.origin.y = min(max(rect.origin.y, 0), bounds.height - h)
+        selectionRect = rect
+        rememberSelection()
+    }
+
+    func cancel() {
+        AppDelegate.shared.closeAreaSelector()
+        // Opened in place of the launcher, or from it: go back to it to choose another mode.
+        if escapeAreaSelectorToLauncher {
+            escapeAreaSelectorToLauncher = false
+            showLauncherNextOpen = true
+            _ = AppDelegate.shared.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
+        }
+    }
+
+    func switchToWindowPicking() {
+        escapeAreaSelectorToLauncher = false
+        AppDelegate.shared.closeAreaSelector()
+        WindowHighlighter.shared.registerMouseMonitor(mode: 1)
+    }
+
+    func record() {
+        // A zero-sized area crashes AVAssetWriter, so refuse it while the selector is open.
+        guard let area = selectionRect, area.width >= 1, area.height >= 1,
+              let screen = window?.screen,
+              let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
+        else { NSSound.beep(); return }
+        SCContext.screenArea = area
+        let autoStop = model.autoStop
+        escapeAreaSelectorToLauncher = false
+        AppDelegate.shared.closeAreaSelector()
+        closeAllWindow()
+
+        let frame = NSRect(x: Int(area.origin.x + screen.frame.minX - 4),
+                           y: Int(area.origin.y + screen.frame.minY - 4),
+                           width: Int(area.width + 8), height: Int(area.height + 8))
+        let dash = NSWindow(contentRect: frame, styleMask: [.fullSizeContentView], backing: .buffered, defer: false)
+        dash.hasShadow = false
+        dash.level = .screenSaver
+        dash.ignoresMouseEvents = true
+        dash.isReleasedWhenClosed = false
+        dash.title = "Area Overlayer".local
+        dash.backgroundColor = .clear
+        dash.contentView = NSHostingView(rootView: DashWindow())
+        dash.orderFront(nil)
+        AppDelegate.shared.createCountdownPanel(screen: display) {
+            SCContext.autoStop = autoStop
+            AppDelegate.shared.prepRecord(type: "area", screens: display, windows: nil, applications: nil)
         }
     }
 }
 
 class ScreenshotWindow: NSPanel {
-    
-    init(contentRect: NSRect, backing bufferingType: NSWindow.BackingStoreType, defer flag: Bool, size: NSSize, force: Bool = false) {
-        let overlayView = ScreenshotOverlayView(frame: contentRect, size:size, force: force)
-        super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: bufferingType, defer: flag)
-        self.isOpaque = false
-        self.hasShadow = false
-        self.level = .statusBar
-        self.backgroundColor = NSColor.clear
-        self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        self.isReleasedWhenClosed = false
-        self.contentView = overlayView
-        
-        if keyMonitor != nil { return }
-        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: NSEvent.EventTypeMask.keyDown, handler: myKeyDownEvent)
+    let overlay: ScreenshotOverlayView
+
+    init(contentRect: NSRect) {
+        overlay = ScreenshotOverlayView(frame: NSRect(origin: .zero, size: contentRect.size))
+        super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        title = areaSelectorTitle
+        isOpaque = false
+        hasShadow = false
+        level = .statusBar
+        backgroundColor = NSColor.clear
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+        acceptsMouseMovedEvents = true
+        contentView = overlay
     }
-    
+
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
@@ -563,25 +672,28 @@ class ScreenshotWindow: NSPanel {
     // Borderless panels can't become key by default, so Esc never reached the app. As a
     // non-activating panel it takes the keyboard without activating the app.
     override var canBecomeKey: Bool { true }
+}
 
-    func myKeyDownEvent(event: NSEvent) -> NSEvent? {
-        if event.keyCode == 53 && !event.isARepeat {
-            // The monitor is shared across display switches, so `self` may be an overlay
-            // that's already closed: close the current selector windows by title.
-            for w in NSApp.windows where w.title == "Area Selector".local || w.title == "Start Recording".local { w.close() }
-            AppDelegate.shared.stopGlobalMouseMonitor()
-            if let monitor = keyMonitor {
-                NSEvent.removeMonitor(monitor)
-                keyMonitor = nil
-            }
-            // Opened in place of the launcher, or from it: go back to it to choose another mode.
-            if escapeAreaSelectorToLauncher {
-                escapeAreaSelectorToLauncher = false
-                showLauncherNextOpen = true
-                _ = AppDelegate.shared.applicationShouldHandleReopen(NSApp, hasVisibleWindows: false)
-            }
-            return nil
-        }
+/// Keys for the area selector: Esc cancels, Return records, Space held moves the box.
+/// Installed as a local monitor while the selector is open. Return and Space are left
+/// alone while typing in the W / H fields.
+func areaSelectorKeyEvent(_ event: NSEvent) -> NSEvent? {
+    guard let overlay = (NSApp.windows.first(where: { $0.title == areaSelectorTitle && $0.isVisible }) as? ScreenshotWindow)?.overlay
+    else { return event }
+    let editingText = NSApp.keyWindow?.firstResponder is NSTextView
+    switch event.keyCode {
+    case 53: // Esc
+        if event.type == .keyDown && !event.isARepeat { overlay.cancel() }
+        return nil
+    case 36, 76: // Return, Enter
+        guard !editingText else { return event }
+        if event.type == .keyDown && !event.isARepeat { overlay.record() }
+        return nil
+    case 49: // Space
+        guard !editingText else { return event }
+        overlay.spaceDown = event.type == .keyDown
+        return nil
+    default:
         return event
     }
 }
@@ -589,7 +701,7 @@ class ScreenshotWindow: NSPanel {
 enum ResizeHandle: CaseIterable {
     case none
     case topLeft, top, topRight, right, bottomRight, bottom, bottomLeft, left
-    
+
     static var allCases: [ResizeHandle] {
         return [.none, .topLeft, .top, .topRight, .right, .bottomRight, .bottom, .bottomLeft, .left]
     }
