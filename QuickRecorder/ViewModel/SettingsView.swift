@@ -229,6 +229,7 @@ struct GeneralSettings: View {
                 }
                 Toggle("Copy recording to clipboard when done", isOn: $copyToClipboard)
             }
+            UpdateSettings()
         }
         .safeAreaInset(edge: .bottom) {
             // The About panel carries the AGPL notices; this reaches it when the app has

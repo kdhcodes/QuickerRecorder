@@ -328,6 +328,12 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         let settings = NSMenuItem(title: "Settings…".local, action: #selector(openSettings), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
+        if Updates.shared.isEnabled {
+            let updates = NSMenuItem(title: "Check for Updates…".local, action: #selector(checkForUpdates), keyEquivalent: "")
+            updates.target = self
+            updates.isEnabled = Updates.shared.canCheck
+            menu.addItem(updates)
+        }
         menu.addItem(.separator())
         let quit = NSMenuItem(title: "Quit QuickerRecorder".local, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         quit.target = NSApp
@@ -338,6 +344,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
     }
 
     @objc private func openSettings() { AppDelegate.shared.openSettingPanel() }
+    @objc private func checkForUpdates() { Updates.shared.checkForUpdates() }
     @objc private func togglePause() { SCContext.pauseRecording(); tick() }
     @objc private func stopFromMenu() { stop() }
     @objc private func toggleMute() { SCContext.micMuted.toggle() }

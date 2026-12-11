@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		C0DE00000000000000000013 /* Sparkle in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000012 /* Sparkle */; };
 		C0DE00000000000000000003 /* QuickerRecorderCore in Frameworks */ = {isa = PBXBuildFile; productRef = C0DE00000000000000000002 /* QuickerRecorderCore */; };
 		C6C6F3AD946FD0880ABAB7FC /* CapturePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E24C70139FE4902316F9993 /* CapturePicker.swift */; };
 		A1C0FFEE0000000000000002 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = A1C0FFEE0000000000000001 /* AppIcon.icon */; };
@@ -44,6 +45,7 @@
 		BAFDF025F8FAC77E6B51EBCD /* BeginRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9C91B4B6CFC946DFAB8BF6 /* BeginRecording.swift */; };
 		B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */; };
 		EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */; };
+		37B6B948C43C7833723FEAF0 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD15CEF4452F62D880F5439 /* Updates.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -89,6 +91,7 @@
 		BF9C91B4B6CFC946DFAB8BF6 /* BeginRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeginRecording.swift; sourceTree = "<group>"; };
 		68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaToolbar.swift; sourceTree = "<group>"; };
 		37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarMenus.swift; sourceTree = "<group>"; };
+		8FD15CEF4452F62D880F5439 /* Updates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updates.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -101,6 +104,7 @@
 				18F40B492BFB988A00F0AC70 /* SwiftLAME in Frameworks */,
 				185582A62D1D1CC100F0CF47 /* AECAudioStream in Frameworks */,
 				C0DE00000000000000000003 /* QuickerRecorderCore in Frameworks */,
+				C0DE00000000000000000013 /* Sparkle in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -117,6 +121,7 @@
 		18A551F52D0749C3008FC5F6 /* Supports */ = {
 			isa = PBXGroup;
 			children = (
+				8FD15CEF4452F62D880F5439 /* Updates.swift */,
 				4200FF7DDD7E446A75558509 /* Windows.swift */,
 				3D4872B584A0DB6D175E3603 /* Glass.swift */,
 				18A551EE2D0749C3008FC5F6 /* AppleScript.swift */,
@@ -218,6 +223,7 @@
 				185582A52D1D1CC100F0CF47 /* AECAudioStream */,
 				18AFF77A2D5F91F800C795A1 /* KeyboardShortcuts */,
 				C0DE00000000000000000002 /* QuickerRecorderCore */,
+				C0DE00000000000000000012 /* Sparkle */,
 			);
 			productName = QuickRecorder;
 			productReference = 18D3BDE72BCE5DC1006CFFC0 /* QuickRecorder.app */;
@@ -255,6 +261,7 @@
 				184506CC2C69213400AFDA45 /* XCRemoteSwiftPackageReference "MatrixColorSelector" */,
 				185582A42D1D1CC100F0CF47 /* XCRemoteSwiftPackageReference "AECAudioStream" */,
 				18AFF7792D5F91F800C795A1 /* XCRemoteSwiftPackageReference "KeyboardShortcuts" */,
+				C0DE00000000000000000011 /* XCRemoteSwiftPackageReference "Sparkle" */,
 				C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/QuickerRecorderCore" */,
 			);
 			productRefGroup = 18D3BDE82BCE5DC1006CFFC0 /* Products */;
@@ -288,6 +295,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				37B6B948C43C7833723FEAF0 /* Updates.swift in Sources */,
 				EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */,
 				B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */,
 				BAFDF025F8FAC77E6B51EBCD /* BeginRecording.swift in Sources */,
@@ -582,6 +590,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		C0DE00000000000000000011 /* XCRemoteSwiftPackageReference "Sparkle" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/sparkle-project/Sparkle";
+			requirement = {
+				kind = exactVersion;
+				version = 2.10.1;
+			};
+		};
 		184506CC2C69213400AFDA45 /* XCRemoteSwiftPackageReference "MatrixColorSelector" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/lihaoyun6/MatrixColorSelector.git";
@@ -617,6 +633,11 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		C0DE00000000000000000012 /* Sparkle */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = C0DE00000000000000000011 /* XCRemoteSwiftPackageReference "Sparkle" */;
+			productName = Sparkle;
+		};
 		C0DE00000000000000000002 /* QuickerRecorderCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = C0DE00000000000000000001 /* XCLocalSwiftPackageReference "Packages/QuickerRecorderCore" */;

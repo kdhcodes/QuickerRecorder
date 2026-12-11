@@ -347,6 +347,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     }
     
     func applicationDidFinishLaunching(_ aNotification: Notification) {
+        Updates.shared.start()
         closeAllWindow()
         installCameraPreviewObservers()
         // Opening the app shows area selection, whatever the Dock and menu bar

@@ -1,5 +1,5 @@
 {
-  "originHash" : "5fd4e3457156b09b1b2de49d205dd7ba5e9d9783dffd94bb915ae751a3b82639",
+  "originHash" : "d02e6869918af7afc4802ef4691f8fe764f9a1bb891f3de26602cb03d14870d5",
   "pins" : [
     {
       "identity" : "aecaudiostream",
@@ -26,6 +26,15 @@
       "state" : {
         "branch" : "main",
         "revision" : "0853e68c0c9b205ffe6a963f2a56b26e6ceca51a"
+      }
+    },
+    {
+      "identity" : "sparkle",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/sparkle-project/Sparkle",
+      "state" : {
+        "revision" : "ab7d71291238df6e0492143b120c9b696a35f603",
+        "version" : "2.10.1"
       }
     },
     {

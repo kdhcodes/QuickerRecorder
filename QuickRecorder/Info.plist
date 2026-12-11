@@ -42,6 +42,12 @@
 	</array>
 	<key>NSAppleScriptEnabled</key>
 	<true/>
+	<key>SUFeedURL</key>
+	<string>https://github.com/kdhcodes/QuickerRecorder/releases/latest/download/appcast.xml</string>
+	<key>SUPublicEDKey</key>
+	<string>uEmXRVGIzKDfYA4k/iklxgS0u/HrVhWuw6JSBVGoHtg=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
 	<key>OSAScriptingDefinition</key>
 	<string>Scriptable</string>
 	<key>UTExportedTypeDeclarations</key>
