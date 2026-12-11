@@ -716,7 +716,8 @@ class ScreenshotOverlayView: NSView {
         case .timer: entries = timerEntries()
         case .more: entries = moreEntries()
         }
-        let host = FirstMouseHostingView(rootView: ToolbarMenuView(entries: entries) { [weak self] entry in
+        let content = ToolbarMenuContent(entries: entries)
+        let host = FirstMouseHostingView(rootView: ToolbarMenuView(content: content) { [weak self] entry in
             self?.closeMenu()
             entry.action()
         })
@@ -735,6 +736,19 @@ class ScreenshotOverlayView: NSView {
         window.addChildWindow(panel, ordered: .above)
         menuPanel = panel
         openMenuKind = which
+
+        // Device lists open straight away with the last list seen (or "Finding…"), and
+        // fill in once the devices have been looked up, which can be slow the first time.
+        if which == .microphone || which == .camera {
+            DeviceMenus.refresh { [weak self, weak panel, weak host] in
+                guard let self, let panel, let host, self.menuPanel === panel else { return }
+                content.entries = which == .camera ? DeviceMenus.cameras() : DeviceMenus.microphones()
+                DispatchQueue.main.async {
+                    // Grows upward and rightward from the same bottom-left corner.
+                    panel.setFrame(NSRect(origin: panel.frame.origin, size: host.fittingSize), display: true)
+                }
+            }
+        }
     }
 
     func closeMenu() {
@@ -796,12 +810,11 @@ class ScreenshotOverlayView: NSView {
             .item("Audio only".local, symbol: "waveform", enabled: canRecord) { AppDelegate.shared.start(.audio) },
             .item("Choose from a list…".local, symbol: "square.grid.2x2", enabled: canRecord) { AppDelegate.shared.start(.list) },
             .separator,
-            toggle("System audio", "recordWinSound", "speaker.wave.2"),
             toggle("Highlight cursor", "highlightMouse", "cursorarrow.rays"),
             .separator,
             .item("Settings…".local, symbol: "gearshape", shortcut: "⌘,") {
                 AppDelegate.shared.closeAreaSelector()
-                AppDelegate.shared.openSettingPanel()
+                AppDelegate.shared.openSettingPanel(fromAreaSelection: true)
             },
             .item("Quit QuickerRecorder".local, symbol: "power", shortcut: "⌘Q") { NSApp.terminate(nil) },
         ]
@@ -994,28 +1007,48 @@ enum ResizeHandle: CaseIterable {
 
 // MARK: - Device menus
 
-/// The toolbar's microphone and camera menus.
+/// The toolbar's microphone and camera menus. Looking devices up can take a moment
+/// (the camera list especially, the first time), so it's done off the main thread and
+/// remembered; the menus show the last lists seen.
 enum DeviceMenus {
+    private static var micNames: [String]?
+    private static var defaultMicName: String?
+    private static var cameraNames: [String]?
+    private static let queue = DispatchQueue(label: "codes.kdh.QuickerRecorder.devices")
+
+    /// Looks up the microphones and cameras, then calls back on the main thread.
+    static func refresh(then done: (() -> Void)? = nil) {
+        queue.async {
+            let mics = SCContext.getMicrophone().map(\.localizedName)
+            let defaultMic = AVCaptureDevice.default(for: .audio)?.localizedName
+            let cameras = SCContext.getCameras().map(\.localizedName)
+            DispatchQueue.main.async {
+                micNames = mics
+                defaultMicName = defaultMic
+                cameraNames = cameras
+                done?()
+            }
+        }
+    }
+
     static func microphones() -> [ToolbarMenuEntry] {
+        guard let mics = micNames else { return [.item("Finding microphones…".local, enabled: false) {}] }
         let chosen = ud.string(forKey: "micDevice") ?? "default"
-        let mics = SCContext.getMicrophone()
-        let current = mics.contains(where: { $0.localizedName == chosen }) ? chosen : "default"
-        let systemDefault = String(format: "System default (%@)".local,
-                                   AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local)
+        let current = mics.contains(chosen) ? chosen : "default"
+        let systemDefault = String(format: "System default (%@)".local, defaultMicName ?? "none".local)
         return [.item(systemDefault, checked: current == "default") { ud.set("default", forKey: "micDevice") }]
-            + mics.map { mic in
-                .item(mic.localizedName, checked: mic.localizedName == current) { ud.set(mic.localizedName, forKey: "micDevice") }
+            + mics.map { name in
+                .item(name, checked: name == current) { ud.set(name, forKey: "micDevice") }
             }
     }
 
     static func cameras() -> [ToolbarMenuEntry] {
-        let cameras = SCContext.getCameras()
+        guard let cameras = cameraNames else { return [.item("Finding cameras…".local, enabled: false) {}] }
         guard !cameras.isEmpty else { return [.item("No cameras found".local, enabled: false) {}] }
         let chosen = ud.string(forKey: "cameraDevice") ?? ""
-        let current = cameras.first(where: { $0.localizedName == chosen })?.localizedName ?? cameras[0].localizedName
-        return cameras.map { camera in
-            let name = camera.localizedName
-            return .item(name, checked: name == current) {
+        let current = cameras.contains(chosen) ? chosen : cameras[0]
+        return cameras.map { name in
+            .item(name, checked: name == current) {
                 ud.set(name, forKey: "cameraDevice")
                 // Switch the preview to the newly chosen camera.
                 if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
@@ -1051,13 +1084,19 @@ struct ToolbarMenuEntry: Identifiable {
 
 /// Looks like a menu: section headers, ticks, symbols, shortcuts, a highlighted row
 /// under the pointer.
+/// A toolbar menu's rows; replaced when a device list has been looked up.
+final class ToolbarMenuContent: ObservableObject {
+    @Published var entries: [ToolbarMenuEntry]
+    init(entries: [ToolbarMenuEntry]) { self.entries = entries }
+}
+
 struct ToolbarMenuView: View {
-    let entries: [ToolbarMenuEntry]
+    @ObservedObject var content: ToolbarMenuContent
     let choose: (ToolbarMenuEntry) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(entries) { entry in
+            ForEach(content.entries) { entry in
                 switch entry.kind {
                 case .header:
                     Text(entry.title)

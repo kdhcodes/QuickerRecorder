@@ -118,9 +118,12 @@ struct SettingsView: View {
 /// Esc closes the Settings window, unless a text field, the search field or a shortcut
 /// recorder is being edited (the field editor is first responder then), where Esc keeps
 /// its usual meaning. A shortcut recorder that's recording consumes Esc itself.
+/// Also brings Settings to the pointer's display, and goes back to area selection when
+/// Settings closes if it was opened from there.
 private struct SettingsWindowHook: NSViewRepresentable {
     final class HookView: NSView {
         private var monitor: Any?
+        private var closeObserver: NSObjectProtocol?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -135,6 +138,16 @@ private struct SettingsWindowHook: NSViewRepresentable {
                 DispatchQueue.main.async {
                     AppDelegate.shared.moveToPointerScreen(window)
                     window.alphaValue = 1
+                }
+            }
+            // Opened from area selection: however Settings closes, go back to it.
+            if closeObserver == nil {
+                closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+                    guard settingsReturnsToAreaSelection else { return }
+                    settingsReturnsToAreaSelection = false
+                    DispatchQueue.main.async {
+                        if SCContext.streamType == nil { AppDelegate.shared.showAreaSelectorFollowingMouse() }
+                    }
                 }
             }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -152,6 +165,7 @@ private struct SettingsWindowHook: NSViewRepresentable {
 
         deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+            if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         }
     }
 

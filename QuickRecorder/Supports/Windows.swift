@@ -61,6 +61,7 @@ extension AppDelegate {
         cancelReturnsToAreaSelection = false
         showAreaSelector()
         SCContext.updateAvailableContent {}
+        DeviceMenus.refresh() // so the mic and camera menus open with their lists
     }
 
     /// Puts an overlay on every display, the one under the pointer active.

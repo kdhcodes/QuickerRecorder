@@ -22,6 +22,8 @@ var scPerm = false
 /// Set when a mode was started from the area selector's toolbar, so cancelling it
 /// (Esc, Cancel) goes back to area selection instead of closing everything.
 var cancelReturnsToAreaSelection = false
+/// Settings was opened from the area selector's toolbar, so closing it goes back there.
+var settingsReturnsToAreaSelection = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -373,7 +375,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         return false
     }
     
-    func openSettingPanel() {
+    /// - Parameter fromAreaSelection: closing Settings then goes back to area selection.
+    func openSettingPanel(fromAreaSelection: Bool = false) {
+        settingsReturnsToAreaSelection = fromAreaSelection
         NSApp.activate(ignoringOtherApps: true)
         // Settings remembers where it was; bring it to the display you're working on
         // before it shows. The first time it's created, SettingsWindowHook does this.
