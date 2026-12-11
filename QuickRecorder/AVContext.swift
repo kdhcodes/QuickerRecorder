@@ -123,17 +123,17 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
     }
 
     public func stopRecording() {
-        if SCContext.captureSession.isRunning {
-            output.stopRecording()
-            SCContext.captureSession.stopRunning()
-            SCContext.previewSession.stopRunning()
-            SCContext.streamType = nil
-            SCContext.startTime = nil
-            DispatchQueue.main.async {
-                controlPanel.close()
-                deviceWindow.close()
-                updateStatusBar()
-            }
+        // Reset even if the session already ended (device unplugged or interrupted);
+        // otherwise the menu bar timer kept counting and Stop did nothing.
+        if output?.isRecording == true { output.stopRecording() }
+        if SCContext.captureSession?.isRunning == true { SCContext.captureSession.stopRunning() }
+        if SCContext.previewSession?.isRunning == true { SCContext.previewSession.stopRunning() }
+        SCContext.streamType = nil
+        SCContext.startTime = nil
+        DispatchQueue.main.async {
+            controlPanel.close()
+            deviceWindow.close()
+            updateStatusBar()
         }
     }
     
@@ -147,7 +147,11 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
 
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
         if SCContext.discardIfRequested(outputFileURL) { return }
-        if error == nil { SCContext.copyRecordingIfEnabled(outputFileURL) }
+        if let error {
+            SCContext.showNotification(title: "Failed to save file".local, body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
+            return
+        }
+        SCContext.copyRecordingIfEnabled(outputFileURL)
         let content = UNMutableNotificationContent()
         content.title = "Recording Completed".local
         content.body = String(format: "File saved to: %@".local, outputFileURL.path)

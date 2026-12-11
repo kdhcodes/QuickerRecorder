@@ -171,7 +171,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     }
     
     func applicationWillTerminate(_ aNotification: Notification) {
-        if SCContext.stream != nil { SCContext.stopRecording() }
+        RecordingStatusItem.shared.stop()
     }
     
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -295,31 +295,32 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         }
         KeyboardShortcuts.onKeyDown(for: .saveFrame) { if SCContext.stream != nil { SCContext.saveFrame = true }}
         KeyboardShortcuts.onKeyDown(for: .screenMagnifier) { if SCContext.stream != nil { SCContext.isMagnifierEnabled.toggle() }}
-        KeyboardShortcuts.onKeyDown(for: .stop) { if SCContext.stream != nil { SCContext.stopRecording() }}
+        KeyboardShortcuts.onKeyDown(for: .stop) { RecordingStatusItem.shared.stop() }
         KeyboardShortcuts.onKeyDown(for: .pauseResume) { if SCContext.stream != nil { SCContext.pauseRecording() }}
-        KeyboardShortcuts.onKeyDown(for: .startWithAudio) {[self] in
+        // The start hotkeys refresh the shareable content first, so windows and apps
+        // opened since the last refresh are found (and excluded apps really excluded).
+        KeyboardShortcuts.onKeyDown(for: .startWithAudio) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
-            prepRecord(type: "audio", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true)
+            withFreshContent { self.prepRecord(type: "audio", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true) }
         }
-        KeyboardShortcuts.onKeyDown(for: .startWithScreen) {[self] in
-            if SCContext.stream != nil { return }
+        KeyboardShortcuts.onKeyDown(for: .startWithScreen) { [self] in
+            if SCContext.streamType != nil { return }
             closeAllWindow()
-            prepRecord(type: "display", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true)
+            withFreshContent { self.prepRecord(type: "display", screens: SCContext.getSCDisplayWithMouse(), windows: nil, applications: nil, fastStart: true) }
         }
-        KeyboardShortcuts.onKeyDown(for: .startWithArea) {[self] in
-            if SCContext.stream != nil { return }
+        KeyboardShortcuts.onKeyDown(for: .startWithArea) { [self] in
+            if SCContext.streamType != nil { return }
             closeAllWindow()
-            showAreaSelectorFollowingMouse()
+            withFreshContent { self.showAreaSelectorFollowingMouse() }
         }
         KeyboardShortcuts.onKeyDown(for: .startWithWindow) { [self] in
-            if SCContext.stream != nil { return }
+            if SCContext.streamType != nil { return }
             closeAllWindow()
-            let frontmostApp = NSWorkspace.shared.frontmostApplication
-            if let pid = frontmostApp?.processIdentifier {
-                guard let scWindow = SCContext.getWindows().first(where: { $0.owningApplication?.processID == pid && $0.title != "" && $0.isOnScreen }) else { return }
-                prepRecord(type: "window", screens: SCContext.getSCDisplayWithMouse(), windows: [scWindow], applications: nil, fastStart: true)
-                return
+            let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+            withFreshContent {
+                guard let pid, let scWindow = SCContext.getWindows().first(where: { $0.owningApplication?.processID == pid && $0.title != "" && $0.isOnScreen }) else { return }
+                self.prepRecord(type: "window", screens: SCContext.getSCDisplayWithMouse(), windows: [scWindow], applications: nil, fastStart: true)
             }
         }
         updateStatusBar()
@@ -604,3 +605,8 @@ enum Encoder: String { case h264, h265 }
 enum StreamType: Int { case screen, window, windows, application, screenarea, systemaudio, idevice, camera }
 
 enum BackgroundType: String { case wallpaper, clear, black, white, red, green, yellow, orange, gray, blue, custom }
+
+/// Refreshes ScreenCaptureKit's shareable content, then runs `action` on the main thread.
+func withFreshContent(_ action: @escaping () -> Void) {
+    SCContext.updateAvailableContent { DispatchQueue.main.async(execute: action) }
+}

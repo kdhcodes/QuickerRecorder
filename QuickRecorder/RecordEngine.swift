@@ -16,6 +16,8 @@ import AECAudioStream
 
 extension AppDelegate {
     @objc func prepRecord(type: String, screens: SCDisplay?, windows: [SCWindow]?, applications: [SCRunningApplication]?, fastStart: Bool = false) {
+        // Decided now: AppleScript changes the setting only around this call.
+        SCContext.micRequested = recordMic
         switch type {
         case "window":  SCContext.streamType = .window
         case "windows":  SCContext.streamType = .windows
@@ -281,21 +283,23 @@ extension AppDelegate {
         
         SCContext.stream = SCStream(filter: filter, configuration: conf, delegate: self)
         do {
-            try SCContext.stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: .global())
-            if #available(macOS 13, *) { try SCContext.stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: .global()) }
+            try SCContext.stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: SCContext.captureQueue)
+            if #available(macOS 13, *) { try SCContext.stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue) }
             if !audioOnly {
                 initVideo(conf: conf)
             } else {
                 //SCContext.startTime = Date.now
-                if recordMic { startMicRecording() }
+                if SCContext.micRequested { startMicRecording() }
             }
             try await SCContext.stream.startCapture()
         } catch {
-            assertionFailure("capture failed".local)
+            print("Capture failed to start: \(error)")
+            await MainActor.run { SCContext.abortRecording(error) }
             return
         }
-        if !audioOnly { registerGlobalMouseMonitor() }
         DispatchQueue.main.async {
+            // AppKit event monitors belong on the main thread; record() runs in a Task.
+            if !audioOnly { self.registerGlobalMouseMonitor() }
             updateStatusBar()
             self.startCameraOverlayIfEnabled()
         }
@@ -315,7 +319,7 @@ extension AppDelegate {
             default: assertionFailure("loaded unknown audio format: ".local + fileEnding)
         }
         let path = SCContext.getFilePath()
-        if recordMic && SCContext.streamType == .systemaudio {
+        if SCContext.micRequested && SCContext.streamType == .systemaudio {
             SCContext.filePath = "\(path).qma"
             SCContext.filePath1 = "\(path).qma/sys.\(fileEnding)"
             SCContext.filePath2 = "\(path).qma/mic.\(fileEnding)"
@@ -326,7 +330,9 @@ extension AppDelegate {
             
             SCContext.audioFile = try! AVAudioFile(forWriting: SCContext.filePath1.url, settings: SCContext.updateAudioSettings(), commonFormat: .pcmFormatFloat32, interleaved: false)
 
-            let sampleRate = SCContext.getSampleRate() ?? 48000
+            // Always 48 kHz: the writer resamples, and some mics' native rates (e.g. 8 kHz)
+            // make the AAC settings invalid, which failed the whole recording.
+            let sampleRate = 48000
             let settings = SCContext.updateAudioSettings(rate: sampleRate)
             SCContext.vW = try? AVAssetWriter.init(outputURL: SCContext.filePath2.url, fileType: fileType)
             SCContext.micInput = AVAssetWriterInput(mediaType: AVMediaType.audio, outputSettings: settings)
@@ -370,7 +376,7 @@ extension AppDelegate {
             default: assertionFailure("loaded unknown video format".local)
         }
 
-        if remuxAudio && recordMic && recordWinSound {
+        if remuxAudio && SCContext.micRequested && recordWinSound {
             SCContext.filePath = "\(SCContext.getFilePath()).\(fileEnding).\(fileEnding).\(fileEnding)"
         } else {
             SCContext.filePath = "\(SCContext.getFilePath()).\(fileEnding)"
@@ -423,8 +429,10 @@ extension AppDelegate {
             if SCContext.vW.canAdd(SCContext.awInput) { SCContext.vW.add(SCContext.awInput) }
         }
 
-        if recordMic {
-            let sampleRate = SCContext.getSampleRate() ?? 48000
+        if SCContext.micRequested {
+            // Always 48 kHz: the writer resamples, and some mics' native rates (e.g. 8 kHz)
+            // make the AAC settings invalid, which failed the whole recording.
+            let sampleRate = 48000
             let settings = SCContext.updateAudioSettings(rate: sampleRate)
             
             SCContext.micInput = AVAssetWriterInput(mediaType: AVMediaType.audio, outputSettings: settings)
@@ -436,6 +444,7 @@ extension AppDelegate {
     }
     
     func startMicRecording() {
+        SCContext.micStarted = true
         if micDevice == "default" {
             if enableAEC {
                 var level = AUVoiceIOOtherAudioDuckingLevel.mid
@@ -444,13 +453,13 @@ extension AppDelegate {
                     case "max": level = .max
                     default: level = .mid
                 }
-                try? SCContext.AECEngine.startAudioStream(enableAEC: enableAEC, duckingLevel: level, audioBufferHandler: { pcmBuffer in
+                SCContext.aecStarted = (try? SCContext.AECEngine.startAudioStream(enableAEC: enableAEC, duckingLevel: level, audioBufferHandler: { pcmBuffer in
                     if SCContext.isPaused || SCContext.startTime == nil { return }
                     if SCContext.micInput.isReadyForMoreMediaData {
                         if SCContext.micMuted { pcmBuffer.silence() }
-                        SCContext.micInput.append(pcmBuffer.asSampleBuffer!)
+                        if let sample = pcmBuffer.asSampleBuffer { SCContext.micInput.append(SCContext.offsetForPauses(sample)) }
                     }
-                })
+                })) != nil
             } else {
                 // A fresh engine each time, so its input is bound to the current default
                 // microphone rather than whatever it was bound to last time.
@@ -467,7 +476,7 @@ extension AppDelegate {
                     if SCContext.isPaused || SCContext.startTime == nil { return }
                     if SCContext.micInput.isReadyForMoreMediaData {
                         if SCContext.micMuted { buffer.silence() }
-                        SCContext.micInput.append(buffer.asSampleBuffer!)
+                        if let sample = buffer.asSampleBuffer { SCContext.micInput.append(SCContext.offsetForPauses(sample)) }
                     }
                 }
                 do {
@@ -581,8 +590,8 @@ extension AppDelegate {
                   status == .complete else { return }
             
             if SCContext.vW != nil && SCContext.vW?.status == .writing, SCContext.startTime == nil {
-                SCContext.startTime = Date.now
                 SCContext.vW.startSession(atSourceTime: CMSampleBufferGetPresentationTimeStamp(SampleBuffer))
+                SCContext.startTime = Date.now
             }
             if (SCContext.timeOffset.value > 0) { SampleBuffer = SCContext.adjustTime(sample: SampleBuffer, by: SCContext.timeOffset) ?? sampleBuffer }
             var pts = CMSampleBufferGetPresentationTimeStamp(SampleBuffer)
@@ -625,7 +634,7 @@ extension AppDelegate {
                 catch { assertionFailure("audio file writing issue".local) }
             } else {
                 if SCContext.lastPTS == nil { return }
-                if SCContext.awInput.isReadyForMoreMediaData { SCContext.awInput.append(SampleBuffer) }
+                if SCContext.awInput.isReadyForMoreMediaData { SCContext.awInput.append(SCContext.offsetForPauses(SampleBuffer)) }
             }
 #if compiler(>=6.0)
         case .microphone:
@@ -709,7 +718,7 @@ class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
         // zeroing them; the gap plays as silence.
         if SCContext.micMuted { return }
         if SCContext.micInput.isReadyForMoreMediaData {
-            SCContext.micInput.append(sampleBuffer)
+            SCContext.micInput.append(SCContext.offsetForPauses(sampleBuffer))
         }
     }
 }

@@ -30,6 +30,15 @@ class SCContext {
     /// "Mute microphone" in the recording menu: silence is written instead, so the mic
     /// track keeps its timing. Reset when a recording starts.
     static var micMuted = false
+    /// Whether this recording asked for the microphone, captured in prepRecord while the
+    /// setting is what the caller intended (AppleScript changes it only around that call).
+    static var micRequested = false
+    /// Whether the microphone was actually started for this recording, and with echo
+    /// cancellation. stopRecording tears down only what was started.
+    static var micStarted = false
+    static var aecStarted = false
+    /// Capture callbacks for screen and audio run here, one at a time.
+    static let captureQueue = DispatchQueue(label: "codes.kdh.QuickerRecorder.capture")
     /// "Discard recording…": the stopped recording's files are deleted instead of kept,
     /// copied or opened in the trimmer. Reset when a recording starts.
     static var discardRecording = false
@@ -353,13 +362,16 @@ class SCContext {
         
         if stream != nil { stream.stopCapture() }
         stream = nil
-        if ud.bool(forKey: "recordMic") {
-            micInput.markAsFinished()
+        let micWasStarted = micStarted
+        if micStarted {
+            micInput?.markAsFinished()
             AudioRecorder.shared.stop()
             audioEngine.inputNode.removeTap(onBus: 0)
             audioEngine.stop()
-            //DispatchQueue.global().async { try? audioEngine.inputNode.setVoiceProcessingEnabled(false) }
-            if ud.bool(forKey: "enableAEC") { try? AECEngine.stopAudioUnit() }
+            // Only if it was started: stopping an unstarted AEC unit force-unwraps nil.
+            if aecStarted { try? AECEngine.stopAudioUnit() }
+            micStarted = false
+            aecStarted = false
         }
         if streamType != .systemaudio {
             let dispatchGroup = DispatchGroup()
@@ -372,11 +384,23 @@ class SCContext {
                     let err = vW.error?.localizedDescription ?? "Unknow Error"
                     showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
                 } else {
-                    if ud.bool(forKey: "recordMic") && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio") {
+                    if micWasStarted && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio") {
                         if discardIfRequested(filePath.url) { dispatchGroup.leave(); return }
-                        mixAudioTracks(videoURL: filePath.url) { result in
+                        let recordedURL = filePath.url
+                        mixAudioTracks(videoURL: recordedURL) { result in
+                            var finalURL: URL
                             switch result {
                             case .success(let url):
+                                finalURL = url
+                            case .failure(let error):
+                                // E.g. the mic produced nothing, so there's one audio track.
+                                // Keep the recording unmixed under its normal name.
+                                print("Failed to mix audio, keeping the recording as is: \(error.localizedDescription)")
+                                finalURL = recordedURL.deletingPathExtension().deletingPathExtension()
+                                if (try? fd.moveItem(at: recordedURL, to: finalURL)) == nil { finalURL = recordedURL }
+                            }
+                            do {
+                                let url = finalURL
                                 print("Exported video to \(String(describing: url.path))")
                                 copyRecordingIfEnabled(url)
                                 if ud.bool(forKey: "trimAfterRecord") {
@@ -386,8 +410,6 @@ class SCContext {
                                 } else {
                                     showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
                                 }
-                            case .failure(let error):
-                                print("Failed to export video: \(error.localizedDescription)")
                             }
                         }
                     }
@@ -395,8 +417,11 @@ class SCContext {
                 dispatchGroup.leave()
             }
             dispatchGroup.wait()
-        } else {
-            if ud.bool(forKey: "recordMic") { vW.finishWriting {} }
+        } else if micWasStarted, let writer = vW {
+            let finished = DispatchGroup()
+            finished.enter()
+            writer.finishWriting { finished.leave() }
+            finished.wait()
         }
         
         DispatchQueue.main.async {
@@ -412,7 +437,7 @@ class SCContext {
         audioFile = nil // close audio file
         audioFile2 = nil // close audio file2
         if streamType == .systemaudio && !discardIfRequested(filePath.url, filePath1.url) {
-            if ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !ud.bool(forKey: "recordMic") {
+            if ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !micWasStarted {
                 Task {
                     let outPutUrl = (String(filePath.dropLast(4)) + ".mp3").url
                     do {
@@ -426,7 +451,7 @@ class SCContext {
                     }
                 }
             } else {
-                if ud.bool(forKey: "remuxAudio") && ud.bool(forKey: "recordMic") {
+                if ud.bool(forKey: "remuxAudio") && micWasStarted {
                     let fileURL = filePath.url
                     let document = try? qmaPackageHandle.load(from: fileURL)
                     if let document = document {
@@ -456,7 +481,7 @@ class SCContext {
         AppDelegate.shared.presenterType = "OFF"
         updateStatusBar()
         
-        if !(ud.bool(forKey: "recordMic") && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio")) && streamType != .systemaudio {
+        if !(micWasStarted && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio")) && streamType != .systemaudio {
             if let vW = vW {
                 if vW.status != .completed {
                     streamType = nil
@@ -482,6 +507,32 @@ class SCContext {
         firstFrame = nil
     }
     
+    /// Undoes a recording whose capture failed to start (e.g. the window closed or a
+    /// display was unplugged during the countdown): stops the mic, cancels the writer,
+    /// deletes the partial file and tells the user. Otherwise the app stayed in a
+    /// half-started state with the mic on and every start action blocked.
+    static func abortRecording(_ error: Error) {
+        if micStarted {
+            AudioRecorder.shared.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+            audioEngine.stop()
+            if aecStarted { try? AECEngine.stopAudioUnit() }
+            micStarted = false
+            aecStarted = false
+        }
+        if vW?.status == .writing { vW.cancelWriting() } // not a finished writer from before
+        if !filePath.isEmpty { try? fd.removeItem(atPath: filePath) }
+        stream = nil
+        streamType = nil
+        startTime = nil
+        isPaused = false
+        AppDelegate.shared.stopGlobalMouseMonitor()
+        for w in NSApp.windows where w.title == "Area Overlayer".local { w.close() }
+        if ud.bool(forKey: "preventSleep") { SleepPreventer.shared.allowSleep() }
+        updateStatusBar()
+        showNotification(title: "Recording couldn't start".local, body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")
+    }
+
     /// If "Discard recording…" was chosen, deletes the given files and returns true, so
     /// the caller skips keeping, copying and trimming them.
     @discardableResult
@@ -704,6 +755,13 @@ class SCContext {
         return Int(sampleRate)
     }
     
+    /// Shifts a buffer back by the total paused time, like video frames, so audio after a
+    /// pause/resume stays in sync with the picture.
+    static func offsetForPauses(_ sample: CMSampleBuffer) -> CMSampleBuffer {
+        guard timeOffset.flags.contains(.valid), timeOffset.value > 0 else { return sample }
+        return adjustTime(sample: sample, by: timeOffset) ?? sample
+    }
+
     static func adjustTime(sample: CMSampleBuffer, by offset: CMTime) -> CMSampleBuffer? {
         guard CMSampleBufferGetFormatDescription(sample) != nil else { return nil }
         
@@ -838,7 +896,7 @@ class SCContext {
                     switch exportSession.status {
                     case .completed:
                         let  fileManager = fd
-                        try? fileManager.removeItem(atPath: filePath)
+                        try? fileManager.removeItem(at: videoURL)
                         try? fileManager.removeItem(atPath: audioOutputURL.path)
                         completion(.success(outputURL))
                     case .failed:
