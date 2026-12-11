@@ -181,7 +181,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         }
     }
     
+    /// True when macOS opened the app as a login item. Read from the launch Apple
+    /// event, which is only current during applicationWillFinishLaunching.
+    private var launchedAtLogin = false
+
     func applicationWillFinishLaunching(_ notification: Notification) {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        launchedAtLogin = event?.eventID == kAEOpenApplication
+            && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
         scPerm = SCContext.updateAvailableContentSync() != nil
         
         let process = NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == Bundle.main.bundleIdentifier })
@@ -329,7 +336,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     func applicationDidFinishLaunching(_ aNotification: Notification) {
         closeAllWindow()
         installCameraPreviewObservers()
-        if showOnDock { _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true) }
+        // Opening the app shows area selection or the launcher, whatever the Dock and
+        // menu bar settings: with both off there's otherwise no way in. A login launch
+        // stays quiet if there's somewhere to open it from later.
+        if !launchedAtLogin || (!showOnDock && !showMenubar) {
+            _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
+        }
     }
     
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
