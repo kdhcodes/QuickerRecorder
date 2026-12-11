@@ -62,6 +62,9 @@ extension AppDelegate {
         }
         var closeObserver: NSObjectProtocol?
         closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            // However it closes (Esc, the close button): back to area selection if it was
+            // opened from there. Back and recording disarm this first.
+            DispatchQueue.main.async { BackToAreaSelection.dismissed(.mode) }
             if let escMonitor { NSEvent.removeMonitor(escMonitor) }
             if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         }
@@ -216,14 +219,14 @@ final class CapturePickerModel: ObservableObject {
     }
 
     func back() {
+        BackToAreaSelection.disarm(.mode)
         window?.close()
         AppDelegate.shared.showAreaSelectorFollowingMouse()
     }
 
     /// Esc: closes the picker, back to area selection if it was opened from there.
     func cancel() {
-        window?.close()
-        BackToAreaSelection.dismissed(.mode)
+        window?.close() // goes back to area selection, if that's where it came from
     }
 }
 

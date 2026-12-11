@@ -25,12 +25,16 @@ enum RecordingTarget {
     /// A connected iPhone or iPad's screen.
     case device(AVCaptureDevice, mute: Bool, preset: AVCaptureSession.Preset)
 
+    /// The display recorded on. None for an iPhone or iPad, which doesn't need one (or
+    /// Screen Recording access).
     var display: SCDisplay? {
         switch self {
         case .area(_, let display), .display(let display), .windows(_, let display), .apps(_, let display):
             return display
-        case .audio, .device:
+        case .audio:
             return SCContext.getSCDisplayWithMouse()
+        case .device:
+            return nil
         }
     }
 }
@@ -39,35 +43,44 @@ enum RecordingTarget {
 /// is a saved setting (`countdown` in UserDefaults); Stop after isn't.
 final class RecordingOptions: ObservableObject {
     static let shared = RecordingOptions()
-    /// "Stop after", in minutes (0 = don't). Applies to the next recording, whichever
-    /// way it starts, and is then cleared, so it doesn't silently cut short a later one.
+    /// "Stop after", in minutes (0 = don't). Applies to the recording started from the
+    /// toolbar or the picker, and is cleared then and whenever area selection opens
+    /// afresh, so a choice left behind by cancelling can't cut short a later recording.
+    /// The start shortcuts and AppleScript don't use it.
     @Published var stopAfter = 0
 }
 
 extension AppDelegate {
     /// Starts a recording: closes whatever was getting it ready, outlines an area,
     /// counts down (unless `countdown` is false, as for the start shortcuts and
-    /// AppleScript), applies Stop after, then records.
-    func beginRecording(_ target: RecordingTarget, countdown: Bool = true) {
-        guard SCContext.streamType == nil, let display = target.display else { NSSound.beep(); return }
+    /// AppleScript), applies Stop after (unless `useStopAfter` is false), then records.
+    func beginRecording(_ target: RecordingTarget, countdown: Bool = true, useStopAfter: Bool = true) {
+        guard SCContext.streamType == nil else { NSSound.beep(); return }
+        let display = target.display
+        if case .device = target {} else if display == nil { NSSound.beep(); return }
+        // Nothing goes back to area selection now, including Settings, which
+        // closeAllWindow closes.
         BackToAreaSelection.disarm(.mode)
+        BackToAreaSelection.disarm(.settings)
         closeAllWindow()
-        if case .area(let area, _) = target {
+        if case .area(let area, let areaDisplay) = target {
             SCContext.screenArea = area
-            showAreaOutline(area, on: display)
+            showAreaOutline(area, on: areaDisplay)
         }
-        let stopAfter = RecordingOptions.shared.stopAfter
-        RecordingOptions.shared.stopAfter = 0
+        let stopAfter = useStopAfter ? RecordingOptions.shared.stopAfter : 0
+        if useStopAfter { RecordingOptions.shared.stopAfter = 0 }
         let record = { [self] in
+            // Another recording started during the countdown (a start shortcut, say).
+            guard SCContext.streamType == nil else { return }
             SCContext.autoStop = stopAfter
             switch target {
-            case .area:
+            case .area(_, let display):
                 prepRecord(type: "area", screens: display, windows: nil, applications: nil)
-            case .display:
+            case .display(let display):
                 prepRecord(type: "display", screens: display, windows: nil, applications: nil)
-            case .windows(let windows, _):
+            case .windows(let windows, let display):
                 prepRecord(type: windows.count < 2 ? "window" : "windows", screens: display, windows: windows, applications: nil)
-            case .apps(let apps, _):
+            case .apps(let apps, let display):
                 prepRecord(type: "application", screens: display, windows: nil, applications: apps)
             case .audio:
                 prepRecord(type: "audio", screens: display, windows: nil, applications: nil)
@@ -79,7 +92,11 @@ extension AppDelegate {
                 }
             }
         }
-        if countdown { createCountdownPanel(screen: display, action: record) } else { record() }
+        if countdown, let screen = display?.nsScreen ?? SCContext.getScreenWithMouse() {
+            createCountdownPanel(on: screen, action: record)
+        } else {
+            record()
+        }
     }
 
     /// The dashed outline around the area being recorded. Stopping closes it.

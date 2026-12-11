@@ -36,8 +36,13 @@ extension NSApplication {
     }
 }
 
+/// Which countdown is current: the panel is shared, so a countdown that was replaced
+/// or closed some other way must not go on to record.
+private var currentCountdown = 0
+
 struct CountdownView: View {
     @State var countdownValue: Int = 00
+    let id: Int
     @State private var timer: Timer?
     var atEnd: () -> Void
 
@@ -61,6 +66,7 @@ struct CountdownView: View {
         .onAppear{
             timer?.invalidate()
             timer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { timer in
+                guard id == currentCountdown, countdownPanel.isVisible else { timer.invalidate(); return }
                 if countdownValue > 1 {
                     countdownValue -= 1
                 } else {
@@ -82,6 +88,9 @@ extension AppDelegate {
     func showAreaSelectorFollowingMouse() {
         closeAreaSelector()
         BackToAreaSelection.disarm(.mode)
+        // A fresh area selection starts with a fresh Stop after, as it did when each
+        // overlay had its own.
+        RecordingOptions.shared.stopAfter = 0
         showAreaSelector()
         SCContext.updateAvailableContent {}
         DeviceMenus.refresh() // so the mic and camera menus open with their lists
@@ -115,8 +124,8 @@ extension AppDelegate {
         }
     }
 
-    func createCountdownPanel(screen: SCDisplay, action: @escaping () -> Void) {
-        guard let screen = screen.nsScreen else { return }
+    func createCountdownPanel(on screen: NSScreen, action: @escaping () -> Void) {
+        currentCountdown += 1
         let countdown = ud.integer(forKey: "countdown")
         if countdown == 0 {
             action()
@@ -124,7 +133,7 @@ extension AppDelegate {
             let wX = (screen.frame.width - 120) / 2 + screen.frame.minX
             let wY = (screen.frame.height - 120) / 2 + screen.frame.minY
             let frame =  NSRect(x: wX, y: wY, width: 120, height: 120)
-            let contentView = NSHostingView(rootView: CountdownView(countdownValue: countdown, atEnd: action))
+            let contentView = NSHostingView(rootView: CountdownView(countdownValue: countdown, id: currentCountdown, atEnd: action))
             contentView.frame = frame
             countdownPanel.contentView = contentView
             countdownPanel.setFrame(frame, display: true)

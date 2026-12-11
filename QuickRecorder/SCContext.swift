@@ -56,6 +56,9 @@ class SCContext {
     /// Mic and system audio are mixed into one track when this recording stops (and its
     /// file was named for that), decided when it starts.
     static var mixOnStop = false
+    /// The audio format an audio-only recording was started in: what stopping it has to
+    /// deal with, even if the setting changes meanwhile.
+    static var recordingAudioFormat = AudioFormat.aac.rawValue
     /// Capture callbacks for screen and audio run here, one at a time.
     static let captureQueue = DispatchQueue(label: "codes.kdh.QuickerRecorder.capture")
     /// "Discard recording…": the stopped recording's files are deleted instead of kept,
@@ -422,7 +425,7 @@ class SCContext {
         audioFile = nil // close audio file
         audioFile2 = nil // close audio file2
         if streamType == .systemaudio && !discardIfRequested(filePath.url, filePath1.url) {
-            if ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !micWasStarted {
+            if recordingAudioFormat == AudioFormat.mp3.rawValue && !micWasStarted {
                 let outPutUrl = (String(filePath.dropLast(4)) + ".mp3").url
                 let sourcePath: String = filePath1
                 Task {
@@ -454,7 +457,7 @@ class SCContext {
                         }
                     }
                 } else if micWasStarted,
-                          Trim.audioOnlyEndsAsM4A(audioFormat: ud.string(forKey: "audioFormat") ?? AudioFormat.aac.rawValue) {
+                          Trim.audioOnlyEndsAsM4A(audioFormat: recordingAudioFormat) {
                     // Mic and system audio, unmixed: one .m4a with the two tracks (system
                     // first, like video recordings), rather than a .qma folder, which the
                     // trimmer can't open and the clipboard skips.
@@ -627,7 +630,7 @@ class SCContext {
         Trim.stopWillOpenTrimmer(trimAfterRecord: ud.bool(forKey: "trimAfterRecord"),
                                  recordingPathExtension: filePath?.url.pathExtension,
                                  audioOnly: streamType == .systemaudio,
-                                 audioFormat: ud.string(forKey: "audioFormat") ?? AudioFormat.aac.rawValue)
+                                 audioFormat: streamType == .systemaudio ? recordingAudioFormat : "")
     }
 
     /// Opens the trim window for a finished recording if "Open trim window after
@@ -738,8 +741,13 @@ class SCContext {
         let audioOnly = AVMutableComposition()
         var mixInputs = [AVMutableAudioMixInputParameters]()
         for track in audioTracks {
-            guard let copy = audioOnly.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
-            try copy.insertTimeRange(range, of: track, at: .zero)
+            // A mic track can start a little late or end a little early; inserting more than
+            // the track has fails.
+            let trackRange = try await track.load(.timeRange).intersection(range)
+            guard !trackRange.isEmpty,
+                  let copy = audioOnly.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+            else { continue }
+            try copy.insertTimeRange(trackRange, of: track, at: trackRange.start)
             mixInputs.append(AVMutableAudioMixInputParameters(track: copy))
         }
         let audioMix = AVMutableAudioMix()
@@ -755,7 +763,8 @@ class SCContext {
         guard !mixedTracks.isEmpty else { throw MixError.notEnoughAudioTracks }
         let joined = AVMutableComposition()
         guard let video = joined.addMutableTrack(withMediaType: .video, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw MixError.noVideoTrack }
-        try video.insertTimeRange(range, of: videoTrack, at: .zero)
+        let videoRange = try await videoTrack.load(.timeRange).intersection(range)
+        try video.insertTimeRange(videoRange, of: videoTrack, at: videoRange.start)
         for track in mixedTracks {
             guard let audio = joined.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { continue }
             let mixedRange = try await track.load(.timeRange)

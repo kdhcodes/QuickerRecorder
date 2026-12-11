@@ -27,7 +27,7 @@ class selectScreen: NSScriptCommand {
                         return
                     } else {
                         let screen = screens[index]
-                        AppDelegate.shared.beginRecording(.display(screen))
+                        AppDelegate.shared.beginRecording(.display(screen), useStopAfter: false)
                     }
                 } else {
                     closeAllWindow()
@@ -94,7 +94,7 @@ class selectApps: NSScriptCommand {
                         AppDelegate.shared.showCapturePicker(.apps)
                         createAlert(title: "Error".local, message: "This app exists in multiple screens, please select it manually!".local, button1: "OK".local).runModal()
                     } else {
-                        AppDelegate.shared.beginRecording(.apps([app], on: s.first!))
+                        AppDelegate.shared.beginRecording(.apps([app], on: s.first!), useStopAfter: false)
                     }
                 } else {
                     closeAllWindow()
@@ -145,7 +145,7 @@ class selectWindows: NSScriptCommand {
                     }
                     // The countdown shows on the pointer's display if the window is on it.
                     let pointer = SCContext.getSCDisplayWithMouse()
-                    AppDelegate.shared.beginRecording(.windows([window], on: pointer.flatMap { s.contains($0) ? $0 : nil } ?? s.first!))
+                    AppDelegate.shared.beginRecording(.windows([window], on: pointer.flatMap { s.contains($0) ? $0 : nil } ?? s.first!), useStopAfter: false)
                 } else {
                     closeAllWindow()
                     AppDelegate.shared.showCapturePicker(.windows)
@@ -169,7 +169,7 @@ class recordAudio: NSScriptCommand {
                     UserDefaults.standard.set(mic, forKey: "recordMic")
                 }
                 // No countdown, so the mic setting is read before it's put back.
-                AppDelegate.shared.beginRecording(.audio, countdown: false)
+                AppDelegate.shared.beginRecording(.audio, countdown: false, useStopAfter: false)
                 UserDefaults.standard.set(m, forKey: "recordMic")
             }
         }

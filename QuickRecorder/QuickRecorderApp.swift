@@ -318,14 +318,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         KeyboardShortcuts.onKeyDown(for: .startWithAudio) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
-            withFreshContent { self.beginRecording(.audio, countdown: false) }
+            withFreshContent { self.beginRecording(.audio, countdown: false, useStopAfter: false) }
         }
         KeyboardShortcuts.onKeyDown(for: .startWithScreen) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
             withFreshContent {
                 guard let display = SCContext.getSCDisplayWithMouse() else { return }
-                self.beginRecording(.display(display), countdown: false)
+                self.beginRecording(.display(display), countdown: false, useStopAfter: false)
             }
         }
         KeyboardShortcuts.onKeyDown(for: .startWithArea) { [self] in
@@ -340,7 +340,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             withFreshContent {
                 guard let pid, let scWindow = SCContext.getWindows().first(where: { $0.owningApplication?.processID == pid && $0.title != "" && $0.isOnScreen }) else { return }
                 guard let display = SCContext.getSCDisplayWithMouse() else { return }
-                self.beginRecording(.windows([scWindow], on: display), countdown: false)
+                self.beginRecording(.windows([scWindow], on: display), countdown: false, useStopAfter: false)
             }
         }
         updateStatusBar()

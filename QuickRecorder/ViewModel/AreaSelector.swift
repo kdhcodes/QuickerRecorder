@@ -383,7 +383,9 @@ class ScreenshotOverlayView: NSView {
         }
         // The selector opens before the shareable content has been fetched; fetch it now.
         SCContext.updateAvailableContent {
-            DispatchQueue.main.async {
+            DispatchQueue.main.async { [weak self] in
+                // Cancelled while the content was being fetched.
+                guard self?.window?.isVisible == true else { return }
                 guard let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
                 else { NSSound.beep(); return }
                 AppDelegate.shared.beginRecording(.area(area, on: display))

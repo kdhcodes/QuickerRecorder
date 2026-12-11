@@ -235,7 +235,12 @@ extension AppDelegate {
             try await stream.startCapture()
         } catch {
             print("Capture failed to start: \(error)")
-            await MainActor.run { SCContext.abortRecording(error) }
+            await MainActor.run {
+                // Stopped while it was starting: stopRecording has already saved what there
+                // is, so this isn't a failure to report (or a file to delete).
+                guard SCContext.stream === stream else { return }
+                SCContext.abortRecording(error)
+            }
             return
         }
         DispatchQueue.main.async {
@@ -255,6 +260,7 @@ extension AppDelegate {
     }
 
     func prepareAudioRecording() {
+        SCContext.recordingAudioFormat = audioFormat.rawValue
         var fileEnding = audioFormat.rawValue
         var fileType = AVFileType.m4a
         let encorder = fileEnding == AudioFormat.mp3.rawValue ? "aac" : fileEnding
