@@ -122,11 +122,11 @@ struct AreaToolbar: View {
                         iDevicePopoverView(closePopover: { model.showDevices = false })
                     }
 
-                Spacer(minLength: 4)
-
                 Button("Cancel") { model.overlay?.cancel() }
                     .buttonStyle(.plain)
-                    .padding(.horizontal, 10)
+                    .fixedSize()
+                    .padding(.leading, 6)
+                    .padding(.trailing, 4)
                     .frame(height: 36)
                     .contentShape(Rectangle())
                     .help("Cancel (Esc)".local)
@@ -134,7 +134,7 @@ struct AreaToolbar: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)
-            .frame(width: 772, height: 60) // room for a "10s" countdown label beside the timer
+            .frame(height: 60) // as wide as its contents, which never change width
             .glassCapsule()
         }
         .padding(12) // room for the glass shadow
@@ -181,7 +181,8 @@ struct AreaToolbar: View {
                 }
             }
         } label: {
-            Text(model.aspect.title).monospacedDigit()
+            // Wide enough for any ratio, so the toolbar's width never changes.
+            Text(model.aspect.title).monospacedDigit().frame(minWidth: 34)
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
@@ -254,16 +255,25 @@ struct AreaToolbar: View {
             }
             .pickerStyle(.inline)
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "timer")
-                if countdown > 0 { Text("\(countdown)s").monospacedDigit() }
-            }
+            // The countdown is a badge, so the toolbar's width never changes.
+            Image(systemName: "timer")
+                .overlay(alignment: .topTrailing) {
+                    if countdown > 0 {
+                        Text("\(countdown)")
+                            .font(.system(size: 8, weight: .bold))
+                            .monospacedDigit()
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 3)
+                            .frame(minWidth: 12, minHeight: 12)
+                            .background(Capsule().fill(Color.accentColor))
+                            .offset(x: 9, y: -7)
+                    }
+                }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
-        .padding(.horizontal, 10)
-        .frame(height: 36)
+        .frame(width: 36, height: 36)
         .background(Capsule().fill(Color.accentColor.opacity(countdown > 0 || model.autoStop > 0 ? 0.15 : 0)))
         .help("Countdown and stop timer".local)
     }
