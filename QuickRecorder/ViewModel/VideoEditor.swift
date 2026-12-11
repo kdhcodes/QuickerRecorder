@@ -23,6 +23,7 @@ extension AppDelegate {
     /// Opens the trim window for a video, or brings forward the one already open for it.
     func showTrimWindow(url: URL) {
         if let existing = NSApp.windows.first(where: { $0.representedURL == url && $0.isVisible }) {
+            DockPolicy.shared.willShowWindow()
             NSApp.activate(ignoringOtherApps: true)
             existing.makeKeyAndOrderFront(nil)
             return
@@ -46,6 +47,7 @@ extension AppDelegate {
         SCContext.trimingList.append(url)
         // Stop is usually clicked in the menu bar or via a hotkey, so the app isn't
         // active and the window wouldn't get the keyboard (Space, Esc, Return) otherwise.
+        DockPolicy.shared.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }

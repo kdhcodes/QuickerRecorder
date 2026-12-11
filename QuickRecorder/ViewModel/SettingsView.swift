@@ -551,6 +551,13 @@ final class DockPolicy {
         }
     }
 
+    /// Call before activating the app to show an ordinary window. An app that becomes
+    /// regular while it's already active isn't added to ⌘-Tab, so waiting for the
+    /// window's notifications left the trim window out of the app switcher.
+    func willShowWindow() {
+        if NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
+    }
+
     func update() {
         let regular = ud.bool(forKey: "showOnDock") || NSApp.windows.contains(where: Self.counts)
         let policy: NSApplication.ActivationPolicy = regular ? .regular : .accessory

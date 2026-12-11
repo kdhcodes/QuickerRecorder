@@ -65,6 +65,7 @@ extension AppDelegate {
             if let escMonitor { NSEvent.removeMonitor(escMonitor) }
             if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         }
+        DockPolicy.shared.willShowWindow()
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         model.reload()
