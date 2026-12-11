@@ -10,6 +10,10 @@
 
 import SwiftUI
 import ScreenCaptureKit
+import os
+
+/// TEMPORARY: see ScreenshotOverlayView.openMenu.
+let menuLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "menus")
 import AVFoundation
 import Quartz
 
@@ -705,11 +709,16 @@ class ScreenshotOverlayView: NSView {
         case .more: menu = moreMenu()
         }
         let left = window.convertToScreen(toolbarHost.convert(button, to: nil)).minX
-        popUpAboveToolbar(menu, atX: left - 6)
-        // popUp returns when the menu closes. A click outside closes it without reaching
-        // the toolbar; the button is still held down then (choosing an item releases it).
-        guard NSEvent.pressedMouseButtons & 1 != 0,
-              let next = menuButton(atScreenPoint: NSEvent.mouseLocation), next != which else { return }
+        let chose = popUpAboveToolbar(menu, atX: left - 6)
+        // popUp returns when the menu closes. A click outside closes it, and the menu uses
+        // that click up, so the toolbar never sees it: if it was on another menu's button,
+        // open that menu here.
+        let event = NSApp.currentEvent
+        let byClick = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event?.type)
+        let next = menuButton(atScreenPoint: NSEvent.mouseLocation)
+        // TEMPORARY: until switching menus is confirmed working.
+        menuLog.notice("menu \(String(describing: which), privacy: .public) closed: chose=\(chose) event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) next=\(next.map { String(describing: $0) } ?? "nil", privacy: .public)")
+        guard !chose, byClick, let next, next != which else { return }
         DispatchQueue.main.async { [weak self] in self?.openMenu(next) }
     }
 
@@ -799,12 +808,14 @@ class ScreenshotOverlayView: NSView {
     }
 
     /// Opens a menu just above the toolbar's capsule, its left edge at screenX.
-    private func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) {
-        guard let window else { return }
+    /// Returns whether an item was chosen.
+    @discardableResult
+    private func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) -> Bool {
+        guard let window else { return false }
         // The capsule's top edge: 12pt of padding below it, and it's 60pt tall (the
         // permission line, if any, is above it).
         let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.minY + 12 + 60), to: nil)).y
-        menu.popUp(positioning: nil, at: NSPoint(x: screenX, y: top + menu.size.height + 6), in: nil)
+        return menu.popUp(positioning: nil, at: NSPoint(x: screenX, y: top + menu.size.height + 6), in: nil)
     }
 
     func focusOverlay() { window?.makeFirstResponder(self) }
