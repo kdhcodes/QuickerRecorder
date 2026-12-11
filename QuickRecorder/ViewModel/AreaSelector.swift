@@ -10,10 +10,6 @@
 
 import SwiftUI
 import ScreenCaptureKit
-import os
-
-/// TEMPORARY: see ScreenshotOverlayView.openMenu.
-let menuLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "menus")
 import AVFoundation
 import Quartz
 
@@ -336,6 +332,7 @@ class ScreenshotOverlayView: NSView {
     var isActive = false {
         didSet {
             guard isActive != oldValue else { return }
+            if !isActive { closeMenu() }
             updateShapes()
             layoutAccessories()
             if isActive {
@@ -696,126 +693,118 @@ class ScreenshotOverlayView: NSView {
 
     // MARK: Toolbar actions
 
-    /// Opens one of the toolbar's menus above its button. If the click that closes it
-    /// is on another menu's button, that menu opens straight away, as in a menu bar.
+    // MARK: Toolbar menus
+
+    /// The open toolbar menu, a panel above the toolbar. Our own panel rather than an
+    /// NSMenu: a menu fades out on closing and uses up the click that closes it, so
+    /// going from one menu to the next took two clicks and a pause.
+    private var menuPanel: ToolbarMenuPanel?
+    private var openMenuKind: ToolbarMenu?
+    var isMenuOpen: Bool { menuPanel != nil }
+
+    /// Opens one of the toolbar's menus above its button; its button again closes it,
+    /// another menu's button switches straight to that menu.
     func openMenu(_ which: ToolbarMenu) {
+        if openMenuKind == which { closeMenu(); return }
+        closeMenu()
         guard let window, let button = model.menuButtonFrames[which] else { return }
-        let menu: NSMenu
+        let entries: [ToolbarMenuEntry]
         switch which {
-        case .aspect: menu = aspectMenu()
-        case .microphone: menu = DeviceMenus.microphones()
-        case .camera: menu = DeviceMenus.cameras()
-        case .timer: menu = timerMenu()
-        case .more: menu = moreMenu()
+        case .aspect: entries = aspectEntries()
+        case .microphone: entries = DeviceMenus.microphones()
+        case .camera: entries = DeviceMenus.cameras()
+        case .timer: entries = timerEntries()
+        case .more: entries = moreEntries()
         }
-        let left = window.convertToScreen(toolbarHost.convert(button, to: nil)).minX
-        let chose = popUpAboveToolbar(menu, atX: left - 6)
-        // popUp returns when the menu closes. A click outside closes it, and the menu uses
-        // that click up, so the toolbar never sees it: if it was on another menu's button,
-        // open that menu here.
-        let event = NSApp.currentEvent
-        let byClick = [.leftMouseDown, .leftMouseUp, .rightMouseDown, .rightMouseUp].contains(event?.type)
-        let next = menuButton(atScreenPoint: NSEvent.mouseLocation)
-        // TEMPORARY: until switching menus is confirmed working.
-        menuLog.notice("menu \(String(describing: which), privacy: .public) closed: chose=\(chose) event=\(event.map { "\($0.type.rawValue)" } ?? "nil", privacy: .public) next=\(next.map { String(describing: $0) } ?? "nil", privacy: .public)")
-        guard !chose, byClick, let next, next != which else { return }
-        DispatchQueue.main.async { [weak self] in self?.openMenu(next) }
+        let host = FirstMouseHostingView(rootView: ToolbarMenuView(entries: entries) { [weak self] entry in
+            self?.closeMenu()
+            entry.action()
+        })
+        let size = host.fittingSize
+        let panel = ToolbarMenuPanel()
+        panel.contentView = host
+        // Left edge under the button's, bottom just above the toolbar's capsule (60pt
+        // tall, 12pt of padding below it; a permission line, if any, is above it).
+        let buttonLeft = window.convertToScreen(toolbarHost.convert(button, to: nil)).minX
+        let capsuleTop = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.minY + 12 + 60), to: nil)).y
+        var origin = NSPoint(x: buttonLeft - 6, y: capsuleTop + 6)
+        if let screen = window.screen {
+            origin.x = min(max(origin.x, screen.frame.minX + 4), screen.frame.maxX - size.width - 4)
+        }
+        panel.setFrame(NSRect(origin: origin, size: size), display: true)
+        window.addChildWindow(panel, ordered: .above)
+        menuPanel = panel
+        openMenuKind = which
     }
 
-    private func menuButton(atScreenPoint point: NSPoint) -> ToolbarMenu? {
-        guard let window, !toolbarHost.isHidden else { return nil }
-        let inToolbar = toolbarHost.convert(window.convertPoint(fromScreen: point), from: nil)
-        return model.menuButtonFrames.first(where: { $0.value.contains(inToolbar) })?.key
+    func closeMenu() {
+        guard let panel = menuPanel else { return }
+        panel.parent?.removeChildWindow(panel)
+        panel.orderOut(nil)
+        menuPanel = nil
+        openMenuKind = nil
     }
 
-    private func aspectMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for aspect in AreaAspect.allCases {
-            let item = ActionMenuItem(title: aspect.title) { [weak self] in self?.setAspect(aspect) }
-            item.state = aspect == model.aspect ? .on : .off
-            menu.addItem(item)
+    /// Whether a point (in this view) is on one of the toolbar's menu buttons.
+    func isOnMenuButton(_ point: NSPoint) -> Bool {
+        guard !toolbarHost.isHidden else { return false }
+        let inToolbar = toolbarHost.convert(point, from: self)
+        return model.menuButtonFrames.values.contains { $0.contains(inToolbar) }
+    }
+
+    func isOnToolbar(_ point: NSPoint) -> Bool {
+        !toolbarHost.isHidden && toolbarHost.frame.contains(point)
+    }
+
+    private func aspectEntries() -> [ToolbarMenuEntry] {
+        AreaAspect.allCases.map { aspect in
+            .item(aspect.title, checked: aspect == model.aspect) { [weak self] in self?.setAspect(aspect) }
         }
-        return menu
     }
 
     /// Countdown before recording, and "Stop after" for this recording.
-    private func timerMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        menu.addItem(.sectionHeader(title: "Countdown".local))
+    private func timerEntries() -> [ToolbarMenuEntry] {
         let countdown = ud.integer(forKey: "countdown")
         var seconds = [0, 3, 5, 10]
         if !seconds.contains(countdown) { seconds.append(countdown); seconds.sort() }
-        for n in seconds {
-            let title = n == 0 ? "No countdown".local : String(format: "%d seconds".local, n)
-            let item = ActionMenuItem(title: title) { ud.set(n, forKey: "countdown") }
-            item.state = n == countdown ? .on : .off
-            menu.addItem(item)
+        var entries: [ToolbarMenuEntry] = [.header("Countdown".local)]
+        entries += seconds.map { n in
+            .item(n == 0 ? "No countdown".local : String(format: "%d seconds".local, n), checked: n == countdown) {
+                ud.set(n, forKey: "countdown")
+            }
         }
-        menu.addItem(.sectionHeader(title: "Stop after".local))
-        for minutes in [0, 1, 5, 10, 15, 30, 60] {
-            let title = minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes)
-            let item = ActionMenuItem(title: title) { [weak self] in self?.model.autoStop = minutes }
-            item.state = minutes == model.autoStop ? .on : .off
-            menu.addItem(item)
+        entries.append(.header("Stop after".local))
+        entries += [0, 1, 5, 10, 15, 30, 60].map { minutes in
+            .item(minutes == 0 ? "Don't stop".local : String(format: "%d min".local, minutes), checked: minutes == model.autoStop) { [weak self] in
+                self?.model.autoStop = minutes
+            }
         }
-        return menu
+        return entries
     }
 
     /// The More menu: the less common modes, two switches, Settings and Quit.
-    private func moreMenu() -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
+    private func moreEntries() -> [ToolbarMenuEntry] {
         let canRecord = model.hasPermission
-        menu.addItem(.sectionHeader(title: "Also record".local))
-        func mode(_ title: String, _ symbol: String, enabled: Bool = canRecord, _ action: @escaping () -> Void) {
-            let item = ActionMenuItem(title: title.local, handler: action)
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            item.isEnabled = enabled
-            menu.addItem(item)
-        }
-        mode("App…", "app") { AppDelegate.shared.start(.app) }
-        mode("iPhone/iPad…", "iphone", enabled: true) { [weak self] in
-            // After this menu has closed, or the popover doesn't show.
-            DispatchQueue.main.async { self?.model.showDevices = true }
-        }
-        mode("Audio only", "waveform") { AppDelegate.shared.start(.audio) }
-        mode("Choose from a list…", "square.grid.2x2") { AppDelegate.shared.start(.list) }
-        menu.addItem(.separator())
-        func toggle(_ title: String, _ key: String, _ symbol: String, after: (() -> Void)? = nil) {
+        func toggle(_ title: String, _ key: String, _ symbol: String) -> ToolbarMenuEntry {
             let on = ud.bool(forKey: key)
-            let item = ActionMenuItem(title: title.local) { ud.set(!on, forKey: key); after?() }
-            item.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
-            item.state = on ? .on : .off
-            menu.addItem(item)
+            return .item(title.local, symbol: symbol, checked: on) { ud.set(!on, forKey: key) }
         }
-        toggle("System audio", "recordWinSound", "speaker.wave.2")
-        toggle("Highlight cursor", "highlightMouse", "cursorarrow.rays")
-        menu.addItem(.separator())
-        let settings = ActionMenuItem(title: "Settings…".local) {
-            AppDelegate.shared.closeAreaSelector()
-            AppDelegate.shared.openSettingPanel()
-        }
-        settings.keyEquivalent = ","
-        settings.image = NSImage(systemSymbolName: "gearshape", accessibilityDescription: nil)
-        menu.addItem(settings)
-        let quit = NSMenuItem(title: "Quit QuickerRecorder".local, action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        quit.target = NSApp
-        quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
-        menu.addItem(quit)
-        return menu
-    }
-
-    /// Opens a menu just above the toolbar's capsule, its left edge at screenX.
-    /// Returns whether an item was chosen.
-    @discardableResult
-    private func popUpAboveToolbar(_ menu: NSMenu, atX screenX: CGFloat) -> Bool {
-        guard let window else { return false }
-        // The capsule's top edge: 12pt of padding below it, and it's 60pt tall (the
-        // permission line, if any, is above it).
-        let top = window.convertPoint(toScreen: convert(NSPoint(x: 0, y: toolbarHost.frame.minY + 12 + 60), to: nil)).y
-        return menu.popUp(positioning: nil, at: NSPoint(x: screenX, y: top + menu.size.height + 6), in: nil)
+        return [
+            .header("Also record".local),
+            .item("App…".local, symbol: "app", enabled: canRecord) { AppDelegate.shared.start(.app) },
+            .item("iPhone/iPad…".local, symbol: "iphone") { [weak self] in self?.model.showDevices = true },
+            .item("Audio only".local, symbol: "waveform", enabled: canRecord) { AppDelegate.shared.start(.audio) },
+            .item("Choose from a list…".local, symbol: "square.grid.2x2", enabled: canRecord) { AppDelegate.shared.start(.list) },
+            .separator,
+            toggle("System audio", "recordWinSound", "speaker.wave.2"),
+            toggle("Highlight cursor", "highlightMouse", "cursorarrow.rays"),
+            .separator,
+            .item("Settings…".local, symbol: "gearshape", shortcut: "⌘,") {
+                AppDelegate.shared.closeAreaSelector()
+                AppDelegate.shared.openSettingPanel()
+            },
+            .item("Quit QuickerRecorder".local, symbol: "power", shortcut: "⌘Q") { NSApp.terminate(nil) },
+        ]
     }
 
     func focusOverlay() { window?.makeFirstResponder(self) }
@@ -936,6 +925,25 @@ class ScreenshotWindow: NSPanel {
     // non-activating panel it takes the keyboard without activating the app.
     override var canBecomeKey: Bool { true }
 
+    /// With a toolbar menu open, a click closes it, as with a menu. A click on another
+    /// menu's button switches menus, and one on the toolbar still works; anywhere else,
+    /// the click only closes the menu.
+    override func sendEvent(_ event: NSEvent) {
+        if [.leftMouseDown, .rightMouseDown].contains(event.type), overlay.isMenuOpen {
+            let point = overlay.convert(event.locationInWindow, from: nil)
+            if !overlay.isOnMenuButton(point) {
+                overlay.closeMenu()
+                if !overlay.isOnToolbar(point) { return }
+            }
+        }
+        super.sendEvent(event)
+    }
+
+    override func close() {
+        overlay.closeMenu()
+        super.close()
+    }
+
     /// Makes this display's overlay the one with the selection and toolbar.
     func activate() {
         for case let other as ScreenshotWindow in NSApp.windows where other !== self {
@@ -956,11 +964,15 @@ func areaSelectorKeyEvent(_ event: NSEvent) -> NSEvent? {
     let editingText = NSApp.keyWindow?.firstResponder is NSTextView
     switch event.keyCode {
     case 53: // Esc
-        if event.type == .keyDown && !event.isARepeat { overlay.cancel() }
+        if event.type == .keyDown && !event.isARepeat {
+            if overlay.isMenuOpen { overlay.closeMenu() } else { overlay.cancel() }
+        }
         return nil
     case 36, 76: // Return, Enter
         guard !editingText else { return event }
-        if event.type == .keyDown && !event.isARepeat { overlay.record() }
+        if event.type == .keyDown && !event.isARepeat {
+            if overlay.isMenuOpen { overlay.closeMenu() } else { overlay.record() }
+        }
         return nil
     case 49: // Space
         guard !editingText else { return event }
@@ -982,62 +994,147 @@ enum ResizeHandle: CaseIterable {
 
 // MARK: - Device menus
 
-/// The toolbar's microphone and camera menus, as AppKit menus so they can be placed.
+/// The toolbar's microphone and camera menus.
 enum DeviceMenus {
-    static func microphones() -> NSMenu {
+    static func microphones() -> [ToolbarMenuEntry] {
         let chosen = ud.string(forKey: "micDevice") ?? "default"
         let mics = SCContext.getMicrophone()
         let current = mics.contains(where: { $0.localizedName == chosen }) ? chosen : "default"
-        var options = [("default", String(format: "System default (%@)".local,
-                                          AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local))]
-        options += mics.map { ($0.localizedName, $0.localizedName) }
-        return menu(options, selected: current) { ud.set($0, forKey: "micDevice") }
+        let systemDefault = String(format: "System default (%@)".local,
+                                   AVCaptureDevice.default(for: .audio)?.localizedName ?? "none".local)
+        return [.item(systemDefault, checked: current == "default") { ud.set("default", forKey: "micDevice") }]
+            + mics.map { mic in
+                .item(mic.localizedName, checked: mic.localizedName == current) { ud.set(mic.localizedName, forKey: "micDevice") }
+            }
     }
 
-    static func cameras() -> NSMenu {
+    static func cameras() -> [ToolbarMenuEntry] {
         let cameras = SCContext.getCameras()
+        guard !cameras.isEmpty else { return [.item("No cameras found".local, enabled: false) {}] }
         let chosen = ud.string(forKey: "cameraDevice") ?? ""
-        let current = cameras.first(where: { $0.localizedName == chosen })?.localizedName ?? cameras.first?.localizedName
-        return menu(cameras.map { ($0.localizedName, $0.localizedName) }, selected: current,
-                    empty: "No cameras found") { name in
-            ud.set(name, forKey: "cameraDevice")
-            // Switch the preview to the newly chosen camera.
-            if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
-                AppDelegate.shared.closeCameraOverlay()
-                AppDelegate.shared.updateCameraPreview()
+        let current = cameras.first(where: { $0.localizedName == chosen })?.localizedName ?? cameras[0].localizedName
+        return cameras.map { camera in
+            let name = camera.localizedName
+            return .item(name, checked: name == current) {
+                ud.set(name, forKey: "cameraDevice")
+                // Switch the preview to the newly chosen camera.
+                if !SCContext.recordCam.isEmpty && SCContext.recordCam != name && SCContext.streamType == nil {
+                    AppDelegate.shared.closeCameraOverlay()
+                    AppDelegate.shared.updateCameraPreview()
+                }
             }
         }
     }
+}
 
-    private static func menu(_ options: [(tag: String, name: String)], selected: String?,
-                             empty: String? = nil, choose: @escaping (String) -> Void) -> NSMenu {
-        let menu = NSMenu()
-        menu.autoenablesItems = false
-        for option in options {
-            let item = ActionMenuItem(title: option.name) { choose(option.tag) }
-            item.state = option.tag == selected ? .on : .off
-            menu.addItem(item)
-        }
-        if options.isEmpty, let empty {
-            let item = NSMenuItem(title: empty.local, action: nil, keyEquivalent: "")
-            item.isEnabled = false
-            menu.addItem(item)
-        }
-        return menu
+// MARK: - Toolbar menu panel
+
+/// One row of a toolbar menu. Titles are passed already localised (device names aren't).
+struct ToolbarMenuEntry: Identifiable {
+    enum Kind { case header, item, separator }
+    let id = UUID()
+    var kind: Kind
+    var title = ""
+    var symbol: String?
+    var checked = false
+    var enabled = true
+    var shortcut: String?
+    var action: () -> Void = {}
+
+    static func header(_ title: String) -> Self { Self(kind: .header, title: title) }
+    static var separator: Self { Self(kind: .separator) }
+    static func item(_ title: String, symbol: String? = nil, checked: Bool = false, enabled: Bool = true,
+                     shortcut: String? = nil, action: @escaping () -> Void) -> Self {
+        Self(kind: .item, title: title, symbol: symbol, checked: checked, enabled: enabled, shortcut: shortcut, action: action)
     }
 }
 
-/// A menu item that runs a closure.
-final class ActionMenuItem: NSMenuItem {
-    private let handler: () -> Void
+/// Looks like a menu: section headers, ticks, symbols, shortcuts, a highlighted row
+/// under the pointer.
+struct ToolbarMenuView: View {
+    let entries: [ToolbarMenuEntry]
+    let choose: (ToolbarMenuEntry) -> Void
 
-    init(title: String, handler: @escaping () -> Void) {
-        self.handler = handler
-        super.init(title: title, action: #selector(run), keyEquivalent: "")
-        target = self
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(entries) { entry in
+                switch entry.kind {
+                case .header:
+                    Text(entry.title)
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .padding(.horizontal, 10)
+                        .padding(.top, 6)
+                        .padding(.bottom, 2)
+                case .separator:
+                    Divider().padding(.horizontal, 10).padding(.vertical, 4)
+                case .item:
+                    ToolbarMenuRow(entry: entry, choose: choose)
+                }
+            }
+        }
+        .padding(5)
+        .frame(minWidth: 180, alignment: .leading)
+        .fixedSize()
+        .glassPanel(cornerRadius: 14)
+    }
+}
+
+private struct ToolbarMenuRow: View {
+    let entry: ToolbarMenuEntry
+    let choose: (ToolbarMenuEntry) -> Void
+    @State private var hovering = false
+
+    private var highlighted: Bool { hovering && entry.enabled }
+
+    var body: some View {
+        Button { choose(entry) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark")
+                    .font(.system(size: 11, weight: .semibold))
+                    .opacity(entry.checked ? 1 : 0)
+                    .frame(width: 12)
+                if let symbol = entry.symbol {
+                    Image(systemName: symbol).frame(width: 18)
+                }
+                Text(entry.title).lineLimit(1)
+                Spacer(minLength: 20)
+                if let shortcut = entry.shortcut {
+                    Text(shortcut).foregroundStyle(highlighted ? AnyShapeStyle(.white.opacity(0.8)) : AnyShapeStyle(.secondary))
+                }
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(highlighted ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+            .padding(.horizontal, 6)
+            .frame(maxWidth: .infinity, minHeight: 24, alignment: .leading)
+            .background(RoundedRectangle(cornerRadius: 7).fill(highlighted ? Color.accentColor : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!entry.enabled)
+        .opacity(entry.enabled ? 1 : 0.4)
+        .onHover { hovering = $0 }
+    }
+}
+
+/// The window a toolbar menu sits in: above the area selector, never key, so the
+/// selector keeps the keyboard (Esc closes the menu).
+final class ToolbarMenuPanel: NSPanel {
+    init() {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        level = .popUpMenu
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isReleasedWhenClosed = false
+        acceptsMouseMovedEvents = true
     }
 
-    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+    override var canBecomeKey: Bool { false }
+}
 
-    @objc private func run() { handler() }
+/// Takes the first click even though its window isn't key.
+final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
