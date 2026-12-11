@@ -99,3 +99,19 @@ extension AppDelegate {
         dash.orderFront(nil)
     }
 }
+
+/// Dashed frame shown around the area while it records.
+struct DashWindow: View {
+    var body: some View {
+        ZStack {
+            Rectangle()
+                .fill(Color.clear)
+                .overlay(
+                    RoundedRectangle(cornerRadius: 4)
+                        .stroke(style: StrokeStyle(lineWidth: 2, dash: [5]))
+                        .padding(2)
+                        .foregroundColor(.blue.opacity(0.5))
+                )
+        }
+    }
+}

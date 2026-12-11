@@ -42,6 +42,8 @@
 		18FEBDAA2BCF8200003F09BC /* RecordEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18FEBDA92BCF8200003F09BC /* RecordEngine.swift */; };
 		18FEBDB02BD2C0D1003F09BC /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18FEBDAF2BD2C0D1003F09BC /* SettingsView.swift */; };
 		BAFDF025F8FAC77E6B51EBCD /* BeginRecording.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF9C91B4B6CFC946DFAB8BF6 /* BeginRecording.swift */; };
+		B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */; };
+		EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -85,6 +87,8 @@
 		18FEBDA92BCF8200003F09BC /* RecordEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordEngine.swift; sourceTree = "<group>"; };
 		18FEBDAF2BD2C0D1003F09BC /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		BF9C91B4B6CFC946DFAB8BF6 /* BeginRecording.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BeginRecording.swift; sourceTree = "<group>"; };
+		68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AreaToolbar.swift; sourceTree = "<group>"; };
+		37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarMenus.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -173,6 +177,8 @@
 		18D3BE022BCEB1D4006CFFC0 /* ViewModel */ = {
 			isa = PBXGroup;
 			children = (
+				37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */,
+				68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */,
 				BF9C91B4B6CFC946DFAB8BF6 /* BeginRecording.swift */,
 				8E24C70139FE4902316F9993 /* CapturePicker.swift */,
 				78F5DCFE07D1F29E9FC3593F /* CaptureModes.swift */,
@@ -282,6 +288,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */,
+				B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */,
 				BAFDF025F8FAC77E6B51EBCD /* BeginRecording.swift in Sources */,
 				C6C6F3AD946FD0880ABAB7FC /* CapturePicker.swift in Sources */,
 				27FC90B52E52E8CF9A7F9327 /* CaptureModes.swift in Sources */,
