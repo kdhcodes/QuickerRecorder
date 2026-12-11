@@ -392,8 +392,12 @@ class SCContext {
             vW.finishWriting {
                 if vW.status != .completed {
                     print("Video writing failed with status: \(vW.status), error: \(String(describing: vW.error))")
-                    let err = vW.error?.localizedDescription ?? "Unknow Error"
-                    showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
+                    // Discarded anyway: delete what was written and don't report a failure
+                    // for a file nobody wanted.
+                    if !discardIfRequested(filePath.url) {
+                        let err = vW.error?.localizedDescription ?? "Unknow Error"
+                        showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
+                    }
                 } else {
                     if mixOnStop {
                         if discardIfRequested(filePath.url) { dispatchGroup.leave(); return }
