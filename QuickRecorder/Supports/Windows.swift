@@ -10,6 +10,32 @@ import SwiftUI
 import AVFoundation
 import ScreenCaptureKit
 
+/// Our own windows, by role. Code finds and closes them by this rather than by their
+/// titles, which are translated: a title changed by a translation stopped the lookups
+/// matching, and closing everything "but" a title was how area selection kept being
+/// closed by surprise.
+extension NSUserInterfaceItemIdentifier {
+    static let areaSelector = Self("QuickerRecorder.areaSelector")
+    static let areaOutline = Self("QuickerRecorder.areaOutline")
+    static let countdown = Self("QuickerRecorder.countdown")
+    static let capturePicker = Self("QuickerRecorder.capturePicker")
+    static let displayPicker = Self("QuickerRecorder.displayPicker")
+    static let cameraOverlay = Self("QuickerRecorder.cameraOverlay")
+    static let deviceOverlay = Self("QuickerRecorder.deviceOverlay")
+    static let screenCover = Self("QuickerRecorder.screenCover")
+}
+
+extension NSApplication {
+    /// The app's windows with any of these roles.
+    func windows(_ roles: NSUserInterfaceItemIdentifier...) -> [NSWindow] {
+        windows.filter { window in roles.contains { $0 == window.identifier } }
+    }
+
+    func closeWindows(_ roles: NSUserInterfaceItemIdentifier...) {
+        for window in windows where roles.contains(where: { $0 == window.identifier }) { window.close() }
+    }
+}
+
 struct CountdownView: View {
     @State var countdownValue: Int = 00
     @State private var timer: Timer?
@@ -24,10 +50,7 @@ struct CountdownView: View {
                 .animation(.snappy, value: countdownValue)
             Button("Cancel") {
                 timer?.invalidate()
-                for w in NSApp.windows.filter({
-                    $0.title == "Countdown Panel".local ||
-                    $0.title == "Area Overlayer".local
-                }) { w.close() }
+                NSApp.closeWindows(.countdown, .areaOutline)
             }
             .buttonStyle(.glass)
             .controlSize(.small)
@@ -42,7 +65,7 @@ struct CountdownView: View {
                     countdownValue -= 1
                 } else {
                     timer.invalidate()
-                    if let w = NSApp.windows.first(where: { $0.title == "Countdown Panel".local }) { w.close() }
+                    NSApp.closeWindows(.countdown)
                     atEnd()
                 }
             }
@@ -85,7 +108,7 @@ extension AppDelegate {
 
     /// Closes the area selector on every display and removes its key monitor.
     func closeAreaSelector() {
-        for w in NSApp.windows where w.title == areaSelectorTitle { w.close() }
+        NSApp.closeWindows(.areaSelector)
         if let monitor = keyMonitor {
             NSEvent.removeMonitor(monitor)
             keyMonitor = nil

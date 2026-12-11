@@ -282,6 +282,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         screenMagnifier.backgroundColor = NSColor.clear
         
         camWindow.title = "Camera Overlayer".local
+        camWindow.identifier = .cameraOverlay
         // Above the area selector's overlay (.statusBar), so the camera can be dragged
         // into place while choosing the area.
         camWindow.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)
@@ -291,12 +292,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         camWindow.collectionBehavior = [.canJoinAllSpaces]
         
         countdownPanel.title = "Countdown Panel".local
+        countdownPanel.identifier = .countdown
         countdownPanel.level = .floating
         countdownPanel.isReleasedWhenClosed = false
         countdownPanel.isMovableByWindowBackground = false
         countdownPanel.backgroundColor = NSColor.clear
         
         deviceWindow.title = "iDevice Overlayer".local
+        deviceWindow.identifier = .deviceOverlay
         deviceWindow.level = .floating
         deviceWindow.isReleasedWhenClosed = false
         deviceWindow.isMovableByWindowBackground = true
@@ -412,11 +415,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     }
 }
 
-func closeAllWindow(except: String = "") {
+/// Closes the app's windows, except the menu bar item, audio packages being played,
+/// the camera overlay and windows with the role `except`.
+func closeAllWindow(except: NSUserInterfaceItemIdentifier? = nil) {
     // The area selector's key and click monitors live outside its windows; closing the
     // windows alone would leave them running (and a click could reopen the overlay).
-    if except != areaSelectorTitle,
-       NSApp.windows.contains(where: { $0.title == areaSelectorTitle && $0.isVisible }) {
+    if except != .areaSelector, NSApp.windows(.areaSelector).contains(where: \.isVisible) {
         AppDelegate.shared.closeAreaSelector()
     }
     if WindowHighlighter.shared.isPicking { WindowHighlighter.shared.stopMouseMonitor() }
@@ -426,8 +430,8 @@ func closeAllWindow(except: String = "") {
     for w in NSApp.windows.filter({
         $0.title != "Item-0" && $0.title != ""
         && !$0.title.lowercased().contains(".qma")
-        && $0.title != "Camera Overlayer".local
-        && !$0.title.contains(except) }) { w.close() }
+        && $0.identifier != .cameraOverlay
+        && (except == nil || $0.identifier != except) }) { w.close() }
 }
 
 func process(path: String, arguments: [String]) -> String? {

@@ -399,6 +399,7 @@ class ScreenshotWindow: NSPanel {
         overlay = ScreenshotOverlayView(frame: NSRect(origin: .zero, size: contentRect.size))
         super.init(contentRect: contentRect, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         title = areaSelectorTitle
+        identifier = .areaSelector
         isOpaque = false
         hasShadow = false
         level = .statusBar

@@ -88,6 +88,7 @@ class WindowHighlighter {
             cover.isReleasedWhenClosed = false
             cover.collectionBehavior = [.canJoinAllSpaces, .stationary]
             cover.title = "Screen Cover"
+            cover.identifier = .screenCover
             cover.orderFront(self)
         }
         
@@ -111,7 +112,7 @@ class WindowHighlighter {
             escMonitor = nil
         }
         // Synchronously on main: closing later could hit the covers of a new pick.
-        let closeCovers = { for w in NSApp.windows.filter({ $0.title == "Screen Cover" }) { w.close() } }
+        let closeCovers = { NSApp.closeWindows(.screenCover) }
         if Thread.isMainThread { closeCovers() } else { DispatchQueue.main.async(execute: closeCovers) }
         if let monitor = mouseMonitor {
             NSEvent.removeMonitor(monitor)

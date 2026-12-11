@@ -128,7 +128,7 @@ struct SwiftCameraView: View {
                     // controls: they'd be recorded along with it.
                     if type == .idevice {
                         Button {
-                            for w in NSApp.windows.filter({ $0.title == "iDevice Overlayer".local }) { w.close() }
+                            NSApp.closeWindows(.deviceOverlay)
                         } label: {
                             ZStack {
                                 Circle().frame(width: 30)

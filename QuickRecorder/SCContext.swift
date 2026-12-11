@@ -370,7 +370,7 @@ class SCContext {
         screenMagnifier.orderOut(nil)
         AppDelegate.shared.stopGlobalMouseMonitor()
 
-        if let w = NSApp.windows.first(where:  { $0.title == "Area Overlayer".local }) { w.close() }
+        NSApp.closeWindows(.areaOutline)
         
         if stream != nil { stream.stopCapture() }
         stream = nil
@@ -549,7 +549,7 @@ class SCContext {
         startTime = nil
         isPaused = false
         AppDelegate.shared.stopGlobalMouseMonitor()
-        for w in NSApp.windows where w.title == "Area Overlayer".local { w.close() }
+        NSApp.closeWindows(.areaOutline)
         if ud.bool(forKey: "preventSleep") { SleepPreventer.shared.allowSleep() }
         updateStatusBar()
         showNotification(title: "Recording couldn't start".local, body: error.localizedDescription, id: "quickrecorder.error.\(UUID().uuidString)")

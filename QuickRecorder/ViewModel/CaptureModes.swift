@@ -110,9 +110,8 @@ extension AppDelegate {
 
     /// Something that leads to a recording is on screen.
     private var isPreparing: Bool {
-        let preparingTitles = [areaSelectorTitle, capturePickerTitle, displayPickerTitle, "Countdown Panel".local]
         return WindowHighlighter.shared.isPicking
-            || NSApp.windows.contains { preparingTitles.contains($0.title) && $0.isVisible }
+            || NSApp.windows(.areaSelector, .capturePicker, .displayPicker, .countdown).contains(where: \.isVisible)
     }
 
     /// Watches for windows closing (to close the preview when getting ready ends) and
@@ -161,6 +160,7 @@ final class DisplayPicker {
             let panel = AppDelegate.EscPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
                                              backing: .buffered, defer: false)
             panel.title = displayPickerTitle
+            panel.identifier = .displayPicker
             panel.isOpaque = false
             panel.backgroundColor = .clear
             panel.hasShadow = false

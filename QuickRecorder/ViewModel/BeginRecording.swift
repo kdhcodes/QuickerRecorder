@@ -94,6 +94,7 @@ extension AppDelegate {
         dash.ignoresMouseEvents = true
         dash.isReleasedWhenClosed = false
         dash.title = "Area Overlayer".local
+        dash.identifier = .areaOutline
         dash.backgroundColor = .clear
         dash.contentView = NSHostingView(rootView: DashWindow())
         dash.orderFront(nil)
