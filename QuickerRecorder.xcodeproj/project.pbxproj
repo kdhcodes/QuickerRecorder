@@ -495,9 +495,9 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 2.0.0;
-				PRODUCT_BUNDLE_IDENTIFIER = codes.kdh.QuickerRecorder;
+				PRODUCT_BUNDLE_IDENTIFIER = codes.kdh.QuickerRecorder.debug;
 				PRODUCT_MODULE_NAME = QuickerRecorder;
-				PRODUCT_NAME = QuickerRecorder;
+				PRODUCT_NAME = "QuickerRecorder Debug";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
