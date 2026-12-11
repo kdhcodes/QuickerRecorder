@@ -289,7 +289,7 @@ struct LauncherMoreMenu: View {
             actionRow("Settings…", symbol: "gearshape", shortcut: "⌘,") {
                 close()
                 closeMainWindow()
-                AppDelegate.shared.openSettingPanel()
+                AppDelegate.shared.openSettingPanel(fromLauncher: true)
             }
             .keyboardShortcut(",", modifiers: .command)
             actionRow("Quit QuickerRecorder", symbol: "power", shortcut: "⌘Q") {

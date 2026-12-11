@@ -115,13 +115,14 @@ struct SettingsView: View {
     }
 }
 
-/// Esc closes the Settings window and shows the launcher, unless a text field, the
-/// search field or a shortcut recorder is being edited (the field editor is first
-/// responder then), where Esc keeps its usual meaning. A shortcut recorder that's
-/// recording consumes Esc itself.
+/// Esc closes the Settings window (and goes back to the launcher if it was opened from
+/// there), unless a text field, the search field or a shortcut recorder is being
+/// edited (the field editor is first responder then), where Esc keeps its usual
+/// meaning. A shortcut recorder that's recording consumes Esc itself.
 private struct SettingsWindowHook: NSViewRepresentable {
     final class HookView: NSView {
         private var monitor: Any?
+        private var closeObserver: NSObjectProtocol?
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -138,6 +139,12 @@ private struct SettingsWindowHook: NSViewRepresentable {
                     window.alphaValue = 1
                 }
             }
+            // However Settings closes, the next opening decides where Esc goes.
+            if closeObserver == nil {
+                closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+                    DispatchQueue.main.async { settingsReturnsToLauncher = false }
+                }
+            }
             monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
                 guard let window = self?.window, event.window === window,
                       event.keyCode == 53, // Esc
@@ -146,15 +153,17 @@ private struct SettingsWindowHook: NSViewRepresentable {
                       !(window.firstResponder is NSText),
                       !(window.firstResponder is KeyboardShortcuts.RecorderCocoa)
                 else { return event }
+                let backToLauncher = settingsReturnsToLauncher
                 window.performClose(nil)
-                // Like Esc everywhere else in the app: back to the launcher.
-                if SCContext.streamType == nil { AppDelegate.shared.showLauncher() }
+                // Opened from the launcher: like Esc everywhere else, go back to it.
+                if backToLauncher && SCContext.streamType == nil { AppDelegate.shared.showLauncher() }
                 return nil
             }
         }
 
         deinit {
             if let monitor { NSEvent.removeMonitor(monitor) }
+            if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
         }
     }
 

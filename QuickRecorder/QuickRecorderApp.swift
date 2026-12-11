@@ -22,6 +22,8 @@ var scPerm = false
 /// Set when a mode was started from the launcher, so
 /// cancelling it (Esc, Cancel) goes back to the launcher instead of closing everything.
 var cancelReturnsToLauncher = false
+/// Settings was opened from the launcher, so Esc in it goes back there.
+var settingsReturnsToLauncher = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -377,7 +379,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         return false
     }
     
-    func openSettingPanel() {
+    /// - Parameter fromLauncher: Esc in Settings then goes back to the launcher.
+    func openSettingPanel(fromLauncher: Bool = false) {
+        settingsReturnsToLauncher = fromLauncher
         NSApp.activate(ignoringOtherApps: true)
         // Settings remembers where it was; bring it to the display you're working on
         // before it shows. The first time it's created, SettingsWindowHook does this.
