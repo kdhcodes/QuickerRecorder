@@ -27,6 +27,12 @@ class SCContext {
     static var isMagnifierEnabled = false
     static var saveFrame = false
     static var isPaused = false
+    /// "Mute microphone" in the recording menu: silence is written instead, so the mic
+    /// track keeps its timing. Reset when a recording starts.
+    static var micMuted = false
+    /// "Discard recording…": the stopped recording's files are deleted instead of kept,
+    /// copied or opened in the trimmer. Reset when a recording starts.
+    static var discardRecording = false
     static var isResume = false
     static var isSkipFrame = false
     static var lastPTS: CMTime?
@@ -364,6 +370,7 @@ class SCContext {
                     showNotification(title: "Failed to save file".local, body: "\(err)", id: "quickrecorder.error.\(UUID().uuidString)")
                 } else {
                     if ud.bool(forKey: "recordMic") && ud.bool(forKey: "recordWinSound") && ud.bool(forKey: "remuxAudio") {
+                        if discardIfRequested(filePath.url) { dispatchGroup.leave(); return }
                         mixAudioTracks(videoURL: filePath.url) { result in
                             switch result {
                             case .success(let url):
@@ -401,7 +408,7 @@ class SCContext {
         
         audioFile = nil // close audio file
         audioFile2 = nil // close audio file2
-        if streamType == .systemaudio {
+        if streamType == .systemaudio && !discardIfRequested(filePath.url, filePath1.url) {
             if ud.string(forKey: "audioFormat") == AudioFormat.mp3.rawValue && !ud.bool(forKey: "recordMic") {
                 Task {
                     let outPutUrl = (String(filePath.dropLast(4)) + ".mp3").url
@@ -452,6 +459,10 @@ class SCContext {
                     return
                 }
             }
+            if discardIfRequested(filePath.url) {
+                streamType = nil
+                return
+            }
             // With trimAfterRecord on, this copies the untrimmed file straight away so the
             // clipboard is still right if the trimmer is cancelled or ignored.
             copyRecordingIfEnabled(filePath.url)
@@ -467,6 +478,15 @@ class SCContext {
         firstFrame = nil
     }
     
+    /// If "Discard recording…" was chosen, deletes the given files and returns true, so
+    /// the caller skips keeping, copying and trimming them.
+    @discardableResult
+    static func discardIfRequested(_ urls: URL...) -> Bool {
+        guard discardRecording else { return false }
+        for url in urls { try? fd.removeItem(at: url) }
+        return true
+    }
+
     /// Puts a file on the clipboard the way Finder's ⌘C does, so pasting it into a
     /// chat app attaches the file rather than its path.
     static func copyFileToClipboard(_ url: URL) {

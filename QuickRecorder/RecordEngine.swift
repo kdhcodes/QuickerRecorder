@@ -135,6 +135,8 @@ extension AppDelegate {
     func record(filter: SCContentFilter, fastStart: Bool = true) async {
         SCContext.timeOffset = CMTimeMake(value: 0, timescale: 0)
         SCContext.isPaused = false
+        SCContext.micMuted = false
+        SCContext.discardRecording = false
         SCContext.isResume = false
         
         let audioOnly = SCContext.streamType == .systemaudio
@@ -445,6 +447,7 @@ extension AppDelegate {
                 try? SCContext.AECEngine.startAudioStream(enableAEC: enableAEC, duckingLevel: level, audioBufferHandler: { pcmBuffer in
                     if SCContext.isPaused || SCContext.startTime == nil { return }
                     if SCContext.micInput.isReadyForMoreMediaData {
+                        if SCContext.micMuted { pcmBuffer.silence() }
                         SCContext.micInput.append(pcmBuffer.asSampleBuffer!)
                     }
                 })
@@ -463,6 +466,7 @@ extension AppDelegate {
                     }
                     if SCContext.isPaused || SCContext.startTime == nil { return }
                     if SCContext.micInput.isReadyForMoreMediaData {
+                        if SCContext.micMuted { buffer.silence() }
                         SCContext.micInput.append(buffer.asSampleBuffer!)
                     }
                 }
@@ -701,6 +705,9 @@ class AudioRecorder: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate {
 
     func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
         if SCContext.isPaused || SCContext.startTime == nil { return }
+        // Capture buffers belong to AVFoundation, so a muted mic drops them rather than
+        // zeroing them; the gap plays as silence.
+        if SCContext.micMuted { return }
         if SCContext.micInput.isReadyForMoreMediaData {
             SCContext.micInput.append(sampleBuffer)
         }
@@ -789,6 +796,13 @@ extension AVAudioPCMBuffer {
 let micLog = Logger(subsystem: "codes.kdh.QuickerRecorder", category: "mic")
 
 extension AVAudioPCMBuffer {
+    /// Zeroes the samples in place (any format), for a muted microphone.
+    func silence() {
+        for buffer in UnsafeMutableAudioBufferListPointer(mutableAudioBufferList) {
+            if let data = buffer.mData { memset(data, 0, Int(buffer.mDataByteSize)) }
+        }
+    }
+
     /// Highest absolute sample value in the first channel (0 = digital silence).
     var peakLevel: Float {
         guard let data = floatChannelData, frameLength > 0 else { return -1 }

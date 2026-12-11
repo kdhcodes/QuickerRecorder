@@ -127,7 +127,6 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     @AppStorage("includeMenuBar")   var includeMenuBar: Bool = true
     @AppStorage("hideDesktopFiles") var hideDesktopFiles: Bool = false
     @AppStorage("trimAfterRecord")  var trimAfterRecord: Bool = false
-    @AppStorage("miniStatusBar")    var miniStatusBar: Bool = false
     @AppStorage("hideSelf")         var hideSelf: Bool = true
     @AppStorage("preventSleep")     var preventSleep: Bool = true
     @AppStorage("background")       var background: BackgroundType = .wallpaper
@@ -240,6 +239,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 "preventSleep": true,
                 "copyToClipboard": true,
                 "openToAreaSelection": true,
+                "showRecordingHUD": false,
             ]
         )
         
@@ -294,6 +294,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         deviceWindow.backgroundColor = NSColor.clear
         
         controlPanel.title = "Recording Controller".local
+        controlPanel.isOpaque = false
+        controlPanel.hasShadow = false
+        controlPanel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         controlPanel.level = .floating
         controlPanel.titleVisibility = .hidden
         controlPanel.backgroundColor = NSColor.clear
@@ -410,18 +413,6 @@ func findNSSplitVIew(view: NSView?) -> NSSplitView? {
         for subview in current.subviews { queue.append(subview) }
     }
     return nil
-}
-
-func getStatusBarWidth() -> CGFloat {
-    @AppStorage("miniStatusBar") var miniStatusBar: Bool = false
-    var width = 158.0
-    switch SCContext.streamType {
-    case nil: width = miniStatusBar ? 36.0 : 36.0
-    case .idevice: width = miniStatusBar ? 68.0 : 138.0
-    case .systemaudio: width = miniStatusBar ? 68.0 : 114.0
-    default: width = miniStatusBar ? 78.0 : 158.0
-    }
-    return width
 }
 
 func process(path: String, arguments: [String]) -> String? {

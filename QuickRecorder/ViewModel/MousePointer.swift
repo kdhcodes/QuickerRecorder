@@ -8,67 +8,30 @@ import SwiftUI
 import Foundation
 import Cocoa
 
+/// The cursor highlight (docs/design-handoff, screen 04): a 56pt system-yellow circle
+/// that follows the pointer and brightens while a button is held.
 struct MousePointerView: View {
     @AppStorage("showMouse") private var showMouse: Bool = true
     var event: NSEvent!
-    
+
+    private var isPressed: Bool {
+        [.rightMouseDown, .rightMouseDragged, .leftMouseDown, .leftMouseDragged, .otherMouseDown, .otherMouseDragged].contains(event.type)
+    }
+
     var body: some View {
+        let yellow = Color(nsColor: .systemYellow)
         ZStack {
             Circle()
-                .fill(.clear)
-                .overlay(
-                    ZStack {
-                        Circle()
-                            .stroke(style: StrokeStyle(lineWidth: 4))
-                            .foregroundColor(getStrokeColor(event).opacity(0.3))
-                            .padding(4)
-                        Circle()
-                            .stroke(style: StrokeStyle(lineWidth: 4))
-                            .foregroundColor(getColor(event).opacity(getOpacity(event)))
-                            .padding(8)
-                        Circle()
-                            .stroke(style: StrokeStyle(lineWidth: 1))
-                            .foregroundColor(.gray)
-                            .opacity([.rightMouseDown, .rightMouseDragged, .leftMouseDown, .leftMouseDragged, .otherMouseDown, .otherMouseDragged].contains(event.type) ? 0.3 : 0.0)
-                            .padding(10)
-                    }
-                )
+                .fill(yellow.opacity(isPressed ? 0.55 : 0.35))
+            Circle()
+                .stroke(yellow.opacity(0.8), lineWidth: 2)
             if !showMouse {
-                Circle()
-                    .fill(getColor(event).opacity(getOpacity(event)))
-                    .frame(width: 8, height: 8)
+                // The real pointer isn't recorded, so mark its position.
+                Circle().fill(yellow).frame(width: 8, height: 8)
             }
         }
-    }
-    
-    func getOpacity(_ event: NSEvent) -> Double {
-        switch event.type {
-        case .rightMouseDown, .rightMouseDragged, .leftMouseDown, .leftMouseDragged, .otherMouseDown, .otherMouseDragged:
-            return 0.8
-        default:
-            return 0.3
-        }
-    }
-    
-    func getColor(_ event: NSEvent) -> Color {
-        switch event.type {
-        case .rightMouseDown, .rightMouseDragged:
-            return .purple
-        case .leftMouseDown, .leftMouseDragged:
-            return .blue
-        case .otherMouseDown, .otherMouseDragged:
-            return .orange
-        default:
-            return .gray
-        }
-    }
-    
-    func getStrokeColor(_ event: NSEvent) -> Color {
-        switch event.type {
-        case .leftMouseUp, .rightMouseUp, .otherMouseUp, .mouseMoved:
-            return .black
-        default:
-            return .clear
-        }
+        .frame(width: 56, height: 56)
+        .scaleEffect(isPressed ? 0.9 : 1)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

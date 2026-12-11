@@ -98,7 +98,7 @@ struct RecorderView: View {
     @AppStorage("includeMenuBar")   private var includeMenuBar: Bool = true
     @AppStorage("hideDesktopFiles") private var hideDesktopFiles: Bool = false
     @AppStorage("trimAfterRecord")  private var trimAfterRecord: Bool = false
-    @AppStorage("miniStatusBar")    private var miniStatusBar: Bool = false
+    @AppStorage("showRecordingHUD") private var showRecordingHUD: Bool = false
     @AppStorage("hideSelf")         private var hideSelf: Bool = true
     @AppStorage("preventSleep")     private var preventSleep: Bool = true
     @AppStorage("copyToClipboard")  private var copyToClipboard: Bool = true
@@ -156,7 +156,7 @@ struct RecorderView: View {
                 }
             }
             SGroupBox {
-                SToggle("Mini size Menu Bar controller", isOn: $miniStatusBar)
+                SToggle("Show recording controls on screen", isOn: $showRecordingHUD, tips: "A small timer with pause and stop at the bottom of the screen. It always appears when the menu bar item is hidden, e.g. behind the notch.")
                 SDivider()
                 SToggle("Prevent Mac from sleeping while recording", isOn: $preventSleep)
                 SDivider()

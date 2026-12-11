@@ -11,15 +11,17 @@ import Foundation
 import AVFoundation
 
 extension AppDelegate {
-    func startCameraOverlayer(size: NSSize = NSSize(width: 200, height: 200)){
+    /// The camera overlay (docs/design-handoff, screen 04): a 180pt circle with a white
+    /// border and a soft shadow, starting at the bottom left. Drag it to move it.
+    func startCameraOverlayer(size: NSSize = NSSize(width: 212, height: 212)) {
         guard let screen = SCContext.getScreenWithMouse() else { return }
         camWindow.contentView = NSHostingView(rootView: SwiftCameraView(type: .camera))
-        let frame = NSRect(x: (screen.visibleFrame.width-size.width)/2+screen.frame.minX, y: (screen.visibleFrame.height-size.height)/2+screen.frame.minY, width: size.width, height: size.height)
+        let frame = NSRect(x: screen.visibleFrame.minX + 24, y: screen.visibleFrame.minY + 24,
+                           width: size.width, height: size.height)
         camWindow.setFrame(frame, display: true)
-        //camWindow.setFrameOrigin(NSPoint(x: screen.visibleFrame.width/2-100, y: screen.visibleFrame.height/2-100))
-        camWindow.contentView?.wantsLayer = true
-        camWindow.contentView?.layer?.cornerRadius = 5
-        camWindow.contentView?.layer?.masksToBounds = true
+        camWindow.isOpaque = false
+        camWindow.hasShadow = false
+        camWindow.aspectRatio = NSSize(width: 1, height: 1)
         camWindow.orderFront(self)
     }
 }
@@ -75,6 +77,12 @@ class CameraNSView: NSView {
         super.layout()
         previewLayer?.frame = bounds
     }
+
+    // The overlay window can't be dragged by its background (the click lands in this
+    // view inside a SwiftUI hosting view), so the view starts the window drag itself.
+    override func mouseDown(with event: NSEvent) {
+        window?.performDrag(with: event)
+    }
 }
 
 struct SwiftCameraView: View {
@@ -83,6 +91,26 @@ struct SwiftCameraView: View {
     @State private var isFlipped = false
     
     var body: some View {
+        Group {
+            if type == .camera {
+                // A circle with a white border and a soft shadow; the window is square
+                // and the padding leaves room for the shadow.
+                content
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(.white, lineWidth: 3))
+                    .shadow(color: .black.opacity(0.3), radius: 10, y: 4)
+                    .padding(16)
+            } else {
+                content
+            }
+        }
+        .onHover { hovering in
+            hideMousePointer = hovering
+            hideScreenMagnifier = hovering
+        }
+    }
+
+    private var content: some View {
         GeometryReader { geometry in
             ZStack {
                 if type == .idevice {
@@ -90,7 +118,7 @@ struct SwiftCameraView: View {
                     Text("Please unlock!")
                         .foregroundStyle(.white)
                 }
-                ZStack(alignment: Alignment(horizontal: .trailing, vertical: .bottom)) {
+                ZStack(alignment: type == .camera ? .bottom : .bottomTrailing) {
                     CameraView(type: type)
                         .rotation3DEffect(.degrees(isFlipped ? 180 : 0), axis: (x: 0, y: 1, z: 0))
                     Button(action: {
@@ -127,10 +155,6 @@ struct SwiftCameraView: View {
             }
         }
         .frame(minWidth: 100, minHeight: 100)
-        .onHover { hovering in
-            hideMousePointer = hovering
-            hideScreenMagnifier = hovering
-        }
     }
 }
 
