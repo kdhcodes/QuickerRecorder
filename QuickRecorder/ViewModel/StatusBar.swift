@@ -184,7 +184,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         // Opens below the item, which stays highlighted while it's open, like any menu
         // bar item's menu. popUp returns when the menu closes.
         button.highlight(true)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        popUpBelowMenuBar(menu, from: button)
         button.highlight(false)
     }
 
@@ -339,7 +339,7 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
         quit.target = NSApp
         menu.addItem(quit)
         button.highlight(true)
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        popUpBelowMenuBar(menu, from: button)
         button.highlight(false)
     }
 
@@ -493,4 +493,18 @@ struct RecordingHUD: View {
         .fixedSize()
         .onReceive(updateTimer) { _ in time = SCContext.getRecordingLength() }
     }
+}
+
+/// Opens a menu bar item's menu just under the menu bar, lined up with the item. The
+/// menu bar is taller than the item's button on displays with a camera housing, so
+/// placing the menu a fixed distance below the button put its top under the menu bar,
+/// and macOS hid the first row behind a scroll arrow.
+private func popUpBelowMenuBar(_ menu: NSMenu, from button: NSStatusBarButton) {
+    guard let window = button.window else {
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 5), in: button)
+        return
+    }
+    let item = window.convertToScreen(button.convert(button.bounds, to: nil))
+    let menuBarBottom = min(window.frame.minY, window.screen?.visibleFrame.maxY ?? window.frame.minY)
+    menu.popUp(positioning: nil, at: NSPoint(x: item.minX, y: menuBarBottom - 4), in: nil)
 }
