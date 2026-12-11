@@ -378,7 +378,7 @@ class SCContext {
                                 copyRecordingIfEnabled(url)
                                 if ud.bool(forKey: "trimAfterRecord") {
                                     DispatchQueue.main.async {
-                                        AppDelegate.shared.createNewWindow(view: VideoTrimmerView(videoURL: url), title: url.lastPathComponent, only: false)
+                                        AppDelegate.shared.showTrimWindow(url: url)
                                     }
                                 } else {
                                     showNotification(title: "Recording Completed".local, body: String(format: "File saved to: %@".local, url.path), id: "quickrecorder.completed.\(UUID().uuidString)")
@@ -526,8 +526,7 @@ class SCContext {
     
     static func trimVideo() {
         if ud.bool(forKey: "trimAfterRecord") {
-            let fileURL = filePath.url
-            AppDelegate.shared.createNewWindow(view: VideoTrimmerView(videoURL: fileURL), title: fileURL.lastPathComponent, only: false)
+            AppDelegate.shared.showTrimWindow(url: filePath.url)
         }
     }
     

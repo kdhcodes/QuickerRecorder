@@ -192,8 +192,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     
     func application(_ application: NSApplication, open urls: [URL]) {
         for url in urls {
-            if SCContext.trimingList.contains(url) { continue }
-            createNewWindow(view: VideoTrimmerView(videoURL: url), title: url.lastPathComponent, random: true, only: false)
+            showTrimWindow(url: url)
             closeMainWindow()
         }
     }
