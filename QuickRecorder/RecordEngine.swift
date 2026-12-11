@@ -263,29 +263,37 @@ extension AppDelegate {
         let encoderIsH265 = (encoder.rawValue == Encoder.h265.rawValue) || recordHDR
         if !audioOnly && !encoderIsH265 { fitToH264HardwareEncoder(conf) }
         
-        SCContext.stream = SCStream(filter: filter, configuration: conf, delegate: self)
+        let stream = SCStream(filter: filter, configuration: conf, delegate: self)
+        SCContext.stream = stream
         do {
-            try SCContext.stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: SCContext.captureQueue)
-            if #available(macOS 13, *) { try SCContext.stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue) }
+            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: SCContext.captureQueue)
+            if #available(macOS 13, *) { try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue) }
             if !audioOnly {
                 initVideo(conf: conf)
             } else {
                 //SCContext.startTime = Date.now
                 if SCContext.micRequested { startMicRecording() }
             }
-            try await SCContext.stream.startCapture()
+            try await stream.startCapture()
         } catch {
             print("Capture failed to start: \(error)")
             await MainActor.run { SCContext.abortRecording(error) }
             return
         }
         DispatchQueue.main.async {
+            // Stopped while capture was still starting: stopRecording has already run and
+            // let the Mac sleep, so don't keep it awake, and stop the capture that started
+            // after it.
+            guard SCContext.stream === stream else {
+                stream.stopCapture()
+                return
+            }
             // AppKit event monitors belong on the main thread; record() runs in a Task.
             if !audioOnly { self.registerGlobalMouseMonitor() }
             updateStatusBar()
             self.startCameraOverlayIfEnabled()
+            if self.preventSleep { SleepPreventer.shared.preventSleep(reason: "Screen recording in progress") }
         }
-        if preventSleep { SleepPreventer.shared.preventSleep(reason: "Screen recording in progress") }
     }
 
     func prepareAudioRecording() {
