@@ -64,7 +64,7 @@ struct Waveform: Identifiable {
 }
 
 final class TrimModel: ObservableObject {
-    enum ClipboardContents { case none, original, trimmed }
+    enum ClipboardContents { case none, original, trimmed, gif }
 
     let url: URL
     let asset: AVURLAsset
@@ -87,6 +87,8 @@ final class TrimModel: ObservableObject {
     @Published var hasVideo = true
     /// Briefly true after Copy, to show a checkmark on the button.
     @Published var justCopied = false
+    @Published var justCopiedGIF = false
+    private var copiedGIFReset: DispatchWorkItem?
     private var copiedReset: DispatchWorkItem?
     /// A short description of work in progress ("Saving…"), which disables the buttons.
     @Published var busy: String?
@@ -381,6 +383,32 @@ final class TrimModel: ObservableObject {
         }
     }
 
+    /// Puts the kept range on the clipboard as a looping GIF (as a file, like Copy).
+    func copyAsGIF() {
+        guard busy == nil, hasVideo else { return }
+        busy = String(localized: "Making GIF…")
+        let start = keepStart, end = keepEnd, trimmed = isTrimmed
+        Task { @MainActor in
+            do {
+                let folder = URL(fileURLWithPath: tempSaveDirectory, isDirectory: true)
+                try fd.createDirectory(at: folder, withIntermediateDirectories: true)
+                let gif = folder.appendingPathComponent(trimmed ? "\(title) (trimmed).gif" : "\(title).gif")
+                try? fd.removeItem(at: gif)
+                try await GifMaker.make(from: asset, start: start, end: end, to: gif)
+                SCContext.copyFileToClipboard(gif)
+                clipboard = .gif
+                copiedGIFReset?.cancel()
+                justCopiedGIF = true
+                let reset = DispatchWorkItem { [weak self] in self?.justCopiedGIF = false }
+                copiedGIFReset = reset
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: reset)
+            } catch {
+                showError(String(localized: "Couldn't make the GIF."), error)
+            }
+            busy = nil
+        }
+    }
+
     private func showCopied() {
         copiedReset?.cancel()
         justCopied = true
@@ -539,6 +567,17 @@ struct TrimView: View {
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
                 .accessibilityLabel(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"))
                 .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
+            Button(action: model.copyAsGIF) {
+                if model.justCopiedGIF {
+                    Image(systemName: "checkmark")
+                } else {
+                    Text(verbatim: "GIF").font(.system(size: 10, weight: .heavy))
+                }
+            }
+                .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
+                .disabled(!model.hasVideo)
+                .accessibilityLabel(model.justCopiedGIF ? String(localized: "Copied") : String(localized: "Copy as GIF"))
+                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip as a GIF") : String(localized: "Copy as GIF"))
             Button(action: model.share) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
                 .background(ShareAnchor(model: model))

@@ -46,6 +46,7 @@
 		B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68D7B0A5AE1E8E989F559810 /* AreaToolbar.swift */; };
 		EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37770B6D0D0C45E5A555BDA1 /* ToolbarMenus.swift */; };
 		37B6B948C43C7833723FEAF0 /* Updates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8FD15CEF4452F62D880F5439 /* Updates.swift */; };
+		E8AA1F91C87F4DD6406263C5 /* GifMaker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7EE5CFFFC6D23F2FF618E2 /* GifMaker.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -88,6 +89,7 @@
 		8FD15CEF4452F62D880F5439 /* Updates.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Updates.swift; sourceTree = "<group>"; };
 		C0DE00000000000000000021 /* Localizable.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = Localizable.xcstrings; sourceTree = "<group>"; };
 		C0DE00000000000000000022 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
+		4B7EE5CFFFC6D23F2FF618E2 /* GifMaker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GifMaker.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -117,6 +119,7 @@
 		18A551F52D0749C3008FC5F6 /* Supports */ = {
 			isa = PBXGroup;
 			children = (
+				4B7EE5CFFFC6D23F2FF618E2 /* GifMaker.swift */,
 				8FD15CEF4452F62D880F5439 /* Updates.swift */,
 				4200FF7DDD7E446A75558509 /* Windows.swift */,
 				3D4872B584A0DB6D175E3603 /* Glass.swift */,
@@ -298,6 +301,7 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				E8AA1F91C87F4DD6406263C5 /* GifMaker.swift in Sources */,
 				37B6B948C43C7833723FEAF0 /* Updates.swift in Sources */,
 				EE66381C4146CA0BBF7E11A9 /* ToolbarMenus.swift in Sources */,
 				B066C03EC497F4A07BD537B8 /* AreaToolbar.swift in Sources */,
