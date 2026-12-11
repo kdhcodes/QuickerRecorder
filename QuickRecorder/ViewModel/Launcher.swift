@@ -11,7 +11,8 @@ import AVFoundation
 import KeyboardShortcuts
 
 /// A launcher mode. Clicking a mode starts it straight away (as in Kap); Record and
-/// Return repeat the last one, which is remembered in `launcherMode`.
+/// Return repeat the last one, which is remembered in `launcherMode` and named in the
+/// caption under the bar.
 enum LauncherMode: String, CaseIterable {
     case area, window, display, app, idevice, audio
 
@@ -76,7 +77,7 @@ struct LauncherView: View {
 
     private func modeButton(_ target: LauncherMode, symbol: String, label: String) -> some View {
         Button { start(target) } label: { Image(systemName: symbol) }
-            .buttonStyle(GlassCircleButtonStyle(isSelected: mode == target))
+            .buttonStyle(GlassCircleButtonStyle())
             .accessibilityLabel(label.local)
             .help(String(format: "Record %@".local, label.local.lowercased()))
     }
@@ -115,7 +116,7 @@ struct LauncherView: View {
 
     private var moreButton: some View {
         Button { showMore.toggle() } label: { Image(systemName: "ellipsis") }
-            .buttonStyle(GlassCircleButtonStyle(isSelected: showMore || mode.isMoreMode))
+            .buttonStyle(GlassCircleButtonStyle(isSelected: showMore))
             .accessibilityLabel("More".local)
             .help("More modes and options".local)
             .popover(isPresented: $showMore, arrowEdge: .bottom) {
@@ -186,10 +187,10 @@ struct LauncherMoreMenu: View {
     /// Starts a mode picked from the menu.
     var pick: (LauncherMode) -> Void
 
-    @AppStorage("launcherMode")   private var mode: LauncherMode = .area
     @AppStorage("recordMic")      private var recordMic = false
     @AppStorage("recordWinSound") private var recordWinSound = true
     @AppStorage("micDevice")      private var micDevice = "default"
+    @AppStorage("countdown")      private var countdown = 0
     @AppStorage("highlightMouse") private var highlightMouse = false
     @AppStorage("cameraOverlay")  private var cameraOverlay = false
     @AppStorage("cameraDevice")   private var cameraDevice = ""
@@ -211,6 +212,7 @@ struct LauncherMoreMenu: View {
                 close()
                 closeMainWindow()
                 AppDelegate.shared.showCapturePicker(.windows)
+                cancelReturnsToLauncher = true
             }
             .help("Pick windows, apps or a display from a list".local)
 
@@ -225,7 +227,9 @@ struct LauncherMoreMenu: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.visible)
-                    .fixedSize()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 }
@@ -244,7 +248,9 @@ struct LauncherMoreMenu: View {
                     }
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.visible)
-                    .fixedSize()
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .fixedSize(horizontal: false, vertical: true)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                 }
@@ -259,6 +265,24 @@ struct LauncherMoreMenu: View {
                 }
             }
             switchRow("Highlight cursor", symbol: "cursorarrow.rays", isOn: $highlightMouse)
+            HStack(spacing: 10) {
+                Image(systemName: "timer").frame(width: 18)
+                Text("Countdown".local)
+                Spacer()
+                Picker("Countdown".local, selection: $countdown) {
+                    Text("Off").tag(0)
+                    if ![0, 3, 5, 10].contains(countdown) { Text("\(countdown) s").tag(countdown) }
+                    Text("3 s").tag(3)
+                    Text("5 s").tag(5)
+                    Text("10 s").tag(10)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .controlSize(.small)
+            }
+            .modifier(MenuRowStyle())
+            .help("Countdown before recording starts".local)
 
             Divider().padding(.vertical, 6)
 
@@ -272,8 +296,10 @@ struct LauncherMoreMenu: View {
                 NSApp.terminate(nil)
             }
         }
-        .padding(8)
-        .frame(width: 276)
+        // Popovers on macOS 26 have large rounded corners; keep the rows well inside them.
+        .padding(.horizontal, 12)
+        .padding(.vertical, 14)
+        .frame(width: 320)
     }
 
     private var micName: String {
@@ -294,12 +320,10 @@ struct LauncherMoreMenu: View {
                 Image(systemName: symbol).frame(width: 18)
                 Text(target.title)
                 Spacer()
-                if mode == target { Image(systemName: "checkmark").foregroundStyle(.tint) }
             }
             .modifier(MenuRowStyle())
         }
         .buttonStyle(.plain)
-        .accessibilityAddTraits(mode == target ? .isSelected : [])
     }
 
     private func switchRow<Extra: View>(_ title: String, symbol: String, subtitle: String? = nil,
@@ -314,11 +338,12 @@ struct LauncherMoreMenu: View {
                 }
                 extra()
             }
-            Spacer()
+            .frame(maxWidth: .infinity, alignment: .leading)
             Toggle(title.local, isOn: isOn)
                 .labelsHidden()
                 .toggleStyle(.switch)
                 .controlSize(.small)
+                .fixedSize()
         }
         .modifier(MenuRowStyle())
     }
@@ -409,25 +434,31 @@ extension AppDelegate {
     }
 
     /// Starts a launcher mode, as its Record button does. iPhone/iPad is handled by the
-    /// launcher itself, because its device list is a popover on the bar.
+    /// launcher itself, because its device list is a popover on the bar. Cancelling the
+    /// mode (Esc, Cancel) comes back to the launcher.
     func start(_ mode: LauncherMode) {
         switch mode {
         case .area:
-            SCContext.updateAvailableContent {
-                DispatchQueue.main.async {
-                    self.showAreaSelectorFollowingMouse()
-                    escapeAreaSelectorToLauncher = true
-                }
-            }
+            showAreaSelectorFollowingMouse()
+            cancelReturnsToLauncher = true
         case .window:
             // Hover highlights a window, click records just that window (ScreenCaptureKit
             // records its own content, so whatever overlaps it never shows).
             SCContext.updateAvailableContent {
-                DispatchQueue.main.async { WindowHighlighter.shared.registerMouseMonitor(mode: 1) }
+                DispatchQueue.main.async {
+                    WindowHighlighter.shared.registerMouseMonitor(mode: 1)
+                    cancelReturnsToLauncher = true
+                }
             }
         case .display:
             SCContext.updateAvailableContent {
                 DispatchQueue.main.async {
+                    // With more than one display, click the one to record.
+                    if NSScreen.screens.count > 1 {
+                        DisplayPicker.shared.start()
+                        cancelReturnsToLauncher = true
+                        return
+                    }
                     guard let display = SCContext.getSCDisplayWithMouse() else { return }
                     self.createCountdownPanel(screen: display) {
                         self.prepRecord(type: "display", screens: display, windows: nil, applications: nil)
@@ -436,6 +467,7 @@ extension AppDelegate {
             }
         case .app:
             showCapturePicker(.apps)
+            cancelReturnsToLauncher = true
         case .audio:
             guard let display = SCContext.getSCDisplayWithMouse() else { return }
             createCountdownPanel(screen: display) {
@@ -444,6 +476,13 @@ extension AppDelegate {
         case .idevice:
             break
         }
+    }
+
+    /// After a mode is cancelled: back to the launcher if it was started from there.
+    func returnToLauncherIfCancelled() {
+        guard cancelReturnsToLauncher else { return }
+        cancelReturnsToLauncher = false
+        showLauncher()
     }
 
     /// When recording begins: keeps the camera preview if one is open, or starts the
@@ -463,13 +502,24 @@ extension AppDelegate {
     /// camera can be checked and dragged into place first. Recording keeps it open.
     func updateCameraPreview() {
         guard SCContext.streamType == nil else { return } // recording: the menu controls it
-        let preparingTitles = [launcherTitle, areaSelectorTitle, capturePickerTitle, "Countdown Panel".local]
-        let preparing = NSApp.windows.contains { preparingTitles.contains($0.title) && $0.isVisible }
-        if ud.bool(forKey: "cameraOverlay") && preparing {
+        if ud.bool(forKey: "cameraOverlay") && isPreparing {
             if SCContext.recordCam.isEmpty { openChosenCamera() }
         } else if !SCContext.recordCam.isEmpty {
-            closeCameraOverlay()
+            // Going from one step to the next (launcher → area selector) briefly has
+            // neither open; wait a moment so the camera isn't turned off and on again.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                guard SCContext.streamType == nil, !SCContext.recordCam.isEmpty,
+                      !(ud.bool(forKey: "cameraOverlay") && self.isPreparing) else { return }
+                self.closeCameraOverlay()
+            }
         }
+    }
+
+    /// Something that leads to a recording is on screen.
+    private var isPreparing: Bool {
+        let preparingTitles = [launcherTitle, areaSelectorTitle, capturePickerTitle, displayPickerTitle, "Countdown Panel".local]
+        return WindowHighlighter.shared.isPicking
+            || NSApp.windows.contains { preparingTitles.contains($0.title) && $0.isVisible }
     }
 
     /// Watches for windows closing (to close the preview when getting ready ends) and
@@ -496,5 +546,101 @@ extension AppDelegate {
     func closeCameraOverlay() {
         SCContext.recordCam = ""
         closeCamera()
+    }
+}
+
+// MARK: - Display picker
+
+let displayPickerTitle = "Display Picker"
+
+/// Full screen with more than one display: the display under the pointer lights up;
+/// click it to record it. Esc cancels.
+final class DisplayPicker {
+    static let shared = DisplayPicker()
+    private var panels = [NSPanel]()
+    private var escMonitor: Any?
+
+    func start() {
+        stop()
+        closeAllWindow()
+        let mouseScreen = SCContext.getScreenWithMouse()
+        for screen in NSScreen.screens {
+            let panel = AppDelegate.EscPanel(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel],
+                                             backing: .buffered, defer: false)
+            panel.title = displayPickerTitle
+            panel.isOpaque = false
+            panel.backgroundColor = .clear
+            panel.hasShadow = false
+            panel.level = .statusBar
+            panel.isReleasedWhenClosed = false
+            panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+            let id = screen.displayID
+            panel.contentView = NSHostingView(rootView: DisplayPickerCover(name: screen.localizedName) { [weak self] in
+                self?.pick(id)
+            })
+            panel.orderFrontRegardless()
+            if screen == mouseScreen { panel.makeKey() }
+            panels.append(panel)
+        }
+        escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.keyCode == 53 else { return event }
+            self?.cancel()
+            return nil
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        AppDelegate.shared.updateCameraPreview()
+    }
+
+    private func pick(_ id: CGDirectDisplayID?) {
+        guard let display = SCContext.availableContent?.displays.first(where: { $0.displayID == id }) else {
+            NSSound.beep()
+            return
+        }
+        stop()
+        cancelReturnsToLauncher = false
+        AppDelegate.shared.createCountdownPanel(screen: display) {
+            AppDelegate.shared.prepRecord(type: "display", screens: display, windows: nil, applications: nil)
+        }
+    }
+
+    func cancel() {
+        stop()
+        AppDelegate.shared.returnToLauncherIfCancelled()
+    }
+
+    func stop() {
+        if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+        escMonitor = nil
+        panels.forEach { $0.close() }
+        panels.removeAll()
+    }
+}
+
+/// One display's cover in the display picker.
+private struct DisplayPickerCover: View {
+    let name: String
+    let pick: () -> Void
+    @State private var hovering = false
+
+    var body: some View {
+        ZStack {
+            // Not fully clear: fully transparent pixels let clicks through to other apps.
+            Color.accentColor.opacity(hovering ? 0.15 : 0.01)
+            Rectangle().strokeBorder(Color.accentColor.opacity(hovering ? 1 : 0.4), lineWidth: hovering ? 6 : 3)
+            VStack(spacing: 6) {
+                Image(systemName: "display").font(.system(size: 28))
+                Text(name).font(.system(size: 17, weight: .semibold))
+                Text("Click to record this display · Esc to cancel".local)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 16)
+            .glassPanel(cornerRadius: 20)
+            .opacity(hovering ? 1 : 0.7)
+        }
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture(perform: pick)
     }
 }

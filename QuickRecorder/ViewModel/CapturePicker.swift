@@ -51,6 +51,19 @@ extension AppDelegate {
             window.setFrameOrigin(NSPoint(x: frame.midX - 500, y: frame.midY - 284))
         }
         model.window = window
+        // Esc closes the picker, unless it's clearing text typed into the search field.
+        // (onExitCommand alone only fires while a control has keyboard focus.)
+        let escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak window, weak model] event in
+            guard event.keyCode == 53, let window, event.window === window else { return event }
+            if let editor = window.firstResponder as? NSTextView, !editor.string.isEmpty { return event }
+            model?.cancel()
+            return nil
+        }
+        var closeObserver: NSObjectProtocol?
+        closeObserver = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { _ in
+            if let escMonitor { NSEvent.removeMonitor(escMonitor) }
+            if let closeObserver { NotificationCenter.default.removeObserver(closeObserver) }
+        }
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         model.reload()
@@ -216,8 +229,15 @@ final class CapturePickerModel: ObservableObject {
     }
 
     func back() {
+        cancelReturnsToLauncher = false
         window?.close()
         AppDelegate.shared.showLauncher()
+    }
+
+    /// Esc: closes the picker, back to the launcher if it was opened from there.
+    func cancel() {
+        window?.close()
+        AppDelegate.shared.returnToLauncherIfCancelled()
     }
 }
 
@@ -281,7 +301,7 @@ struct CapturePickerView: View {
             bottomBar
         }
         .frame(minWidth: 760, minHeight: 460)
-        .onExitCommand { model.window?.close() }
+        .onExitCommand { model.cancel() }
     }
 
     private var header: some View {

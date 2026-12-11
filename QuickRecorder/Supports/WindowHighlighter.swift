@@ -48,6 +48,7 @@ struct HighlightMask: View {
                 return
             }
             started = true
+            cancelReturnsToLauncher = false
             WindowHighlighter.shared.stopMouseMonitor()
             closeAllWindow()
             AppDelegate.shared.createCountdownPanel(screen: display) {
@@ -78,6 +79,7 @@ class WindowHighlighter {
                 guard event.keyCode == 53 else { return event }
                 self?.mask?.close()
                 self?.stopMouseMonitor()
+                AppDelegate.shared.returnToLauncherIfCancelled()
                 return nil
             }
         }

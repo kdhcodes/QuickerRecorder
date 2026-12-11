@@ -19,8 +19,9 @@ let isMacOS12 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 1
 let isMacOS14 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 14
 let isMacOS15 = ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 15
 var scPerm = false
-/// Set when the area selector was opened in place of the launcher, so Esc returns to it.
-var escapeAreaSelectorToLauncher = false
+/// Set when a mode was started from the launcher (or opened in its place at launch), so
+/// cancelling it (Esc, Cancel) goes back to the launcher instead of closing everything.
+var cancelReturnsToLauncher = false
 let fd = FileManager.default
 /// Default output folder. Recordings are usually pasted somewhere and not kept, so they
 /// go to the per-user temp folder, which macOS clears out by itself.
@@ -28,6 +29,7 @@ let tempSaveDirectory = fd.temporaryDirectory.appendingPathComponent("QuickerRec
 let ud = UserDefaults.standard
 var statusBarItem: NSStatusItem!
 var mouseMonitor: Any?
+var localMouseMonitor: Any?
 var keyMonitor: Any?
 var magnifierCaptureInFlight = false
 var hideMousePointer = false
@@ -128,7 +130,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             mousePointer.orderOut(nil)
             return
         }
-        let mouseLocation = event.locationInWindow
+        // Screen coordinates: events over the app's own windows (the recording controls,
+        // the menu) come with window coordinates, which threw the circle off.
+        let mouseLocation = NSEvent.mouseLocation
         var windowFrame = mousePointer.frame
         windowFrame.origin = NSPoint(x: mouseLocation.x - windowFrame.width / 2, y: mouseLocation.y - windowFrame.height / 2)
         mousePointer.contentView = NSHostingView(rootView: MousePointerView(event: event))
@@ -138,7 +142,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
     
     func screenMagnifierReLocation(event: NSEvent) {
         if !SCContext.isMagnifierEnabled || hideScreenMagnifier { screenMagnifier.orderOut(nil); return }
-        let mouseLocation = event.locationInWindow
+        let mouseLocation = NSEvent.mouseLocation
         var windowFrame = screenMagnifier.frame
         windowFrame.origin = NSPoint(x: mouseLocation.x - windowFrame.width / 2, y: mouseLocation.y - windowFrame.height / 2)
         screenMagnifier.setFrameOrigin(windowFrame.origin)
@@ -157,17 +161,26 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         }
     }
     
+    /// Moves the cursor highlight and magnifier with the pointer. Global events cover
+    /// other apps; local ones cover this app's windows (recording controls, camera).
     func registerGlobalMouseMonitor() {
-        if let existing = mouseMonitor { NSEvent.removeMonitor(existing) }
-        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.scrollWheel, .mouseMoved, .rightMouseUp, .rightMouseDown, .rightMouseDragged, .leftMouseUp,  .leftMouseDown, .leftMouseDragged, .otherMouseUp, .otherMouseDown, .otherMouseDragged]) { event in
+        stopGlobalMouseMonitor()
+        let events: NSEvent.EventTypeMask = [.mouseMoved, .rightMouseUp, .rightMouseDown, .rightMouseDragged, .leftMouseUp, .leftMouseDown, .leftMouseDragged, .otherMouseUp, .otherMouseDown, .otherMouseDragged]
+        mouseMonitor = NSEvent.addGlobalMonitorForEvents(matching: events) { event in
             self.mousePointerReLocation(event: event)
             self.screenMagnifierReLocation(event: event)
+        }
+        localMouseMonitor = NSEvent.addLocalMonitorForEvents(matching: events) { event in
+            self.mousePointerReLocation(event: event)
+            self.screenMagnifierReLocation(event: event)
+            return event
         }
     }
         
     func stopGlobalMouseMonitor() {
         mousePointer.orderOut(nil)
         if let monitor = mouseMonitor { NSEvent.removeMonitor(monitor); mouseMonitor = nil }
+        if let monitor = localMouseMonitor { NSEvent.removeMonitor(monitor); localMouseMonitor = nil }
     }
     
     func applicationWillTerminate(_ aNotification: Notification) {
@@ -319,7 +332,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         KeyboardShortcuts.onKeyDown(for: .startWithArea) { [self] in
             if SCContext.streamType != nil { return }
             closeAllWindow()
-            withFreshContent { self.showAreaSelectorFollowingMouse() }
+            self.showAreaSelectorFollowingMouse()
         }
         KeyboardShortcuts.onKeyDown(for: .startWithWindow) { [self] in
             if SCContext.streamType != nil { return }
@@ -353,12 +366,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
                 // brings up the launcher (see ScreenshotWindow.myKeyDownEvent). Needs
                 // screen recording permission, so show the launcher until it's granted.
                 if ud.bool(forKey: "openToAreaSelection") && scPerm {
-                    SCContext.updateAvailableContent {
-                        DispatchQueue.main.async {
-                            self.showAreaSelectorFollowingMouse()
-                            escapeAreaSelectorToLauncher = true
-                        }
-                    }
+                    showAreaSelectorFollowingMouse()
+                    cancelReturnsToLauncher = true
                     return false
                 }
                 showLauncher()
@@ -377,6 +386,15 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
             settings.performAction()
         } else {
             NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+        }
+        // Settings remembers where it was; bring it to the display you're working on.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard let screen = SCContext.getScreenWithMouse(),
+                  let settings = NSApp.windows.first(where: { $0.identifier?.rawValue.contains("Settings") == true && $0.isVisible }),
+                  settings.screen != screen else { return }
+            let frame = screen.visibleFrame
+            settings.setFrameOrigin(NSPoint(x: frame.midX - settings.frame.width / 2,
+                                            y: frame.midY - settings.frame.height / 2))
         }
     }
     
@@ -404,6 +422,7 @@ func closeAllWindow(except: String = "") {
         AppDelegate.shared.closeAreaSelector()
     }
     if WindowHighlighter.shared.isPicking { WindowHighlighter.shared.stopMouseMonitor() }
+    DisplayPicker.shared.stop()
     // The camera overlay is left alone: it's previewed before recording and carries on
     // into it (see AppDelegate.updateCameraPreview); recording's stop closes it.
     for w in NSApp.windows.filter({

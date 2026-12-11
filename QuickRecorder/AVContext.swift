@@ -10,42 +10,41 @@ import AVFoundation
 import UserNotifications
 
 extension AppDelegate {
+    /// Starts the camera overlay with a camera. Opening a camera takes a second or two,
+    /// so the session starts on its own queue and the bubble appears once it's running.
+    /// The camera has its own session; `captureSession` belongs to iPhone/iPad recording.
     func recordingCamera(with device: AVCaptureDevice) {
-        SCContext.captureSession = AVCaptureSession()
-        
-        guard let input = try? AVCaptureDeviceInput(device: device),
-              SCContext.captureSession.canAddInput(input) else {
-            print("Failed to set up camera")
-            SCContext.requestCameraPermission()
-            return
+        SCContext.cameraQueue.async {
+            let session = AVCaptureSession()
+            guard let input = try? AVCaptureDeviceInput(device: device), session.canAddInput(input) else {
+                print("Failed to set up camera")
+                DispatchQueue.main.async { SCContext.requestCameraPermission() }
+                return
+            }
+            session.addInput(input)
+            session.startRunning()
+            DispatchQueue.main.async {
+                // Closed (or switched) while it was starting.
+                guard !SCContext.recordCam.isEmpty, SCContext.recordCam == device.localizedName else {
+                    SCContext.cameraQueue.async { session.stopRunning() }
+                    return
+                }
+                if let old = SCContext.cameraSession, old !== session {
+                    SCContext.cameraQueue.async { old.stopRunning() }
+                }
+                SCContext.cameraSession = session
+                self.startCameraOverlayer()
+            }
         }
-        SCContext.captureSession.addInput(input)
-        
-        let videoOutput = AVCaptureVideoDataOutput()
-        videoOutput.setSampleBufferDelegate(self, queue: .global())
-        
-        if SCContext.captureSession.canAddOutput(videoOutput) {
-            SCContext.captureSession.addOutput(videoOutput)
-        }
-        
-        SCContext.captureSession.startRunning()
-        DispatchQueue.main.async { self.startCameraOverlayer() }
     }
-    
+
+    /// Closes the camera overlay and turns the camera off.
     func closeCamera() {
-        if SCContext.isCameraRunning() {
-            //SCContext.previewType = nil
-            if camWindow.isVisible { camWindow.close() }
-            SCContext.captureSession.stopRunning()
-        }
-    }
-    
-    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
-        /* 保留后续以作他用
-        if !SCContext.isPaused && ud.string(forKey: "recordCam") != "" {
-            if sampleBuffer.isValid { SCContext.isCameraReady = true }
-            if sampleBuffer.imageBuffer != nil { SCContext.frameCache = sampleBuffer }
-        }*/
+        if camWindow.isVisible { camWindow.close() }
+        camWindow.contentView = nil
+        guard let session = SCContext.cameraSession else { return }
+        SCContext.cameraSession = nil
+        SCContext.cameraQueue.async { session.stopRunning() }
     }
 }
 
@@ -138,11 +137,8 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
     }
     
     func closePreview() {
-        if SCContext.isCameraRunning() {
-            //SCContext.previewType = nil
-            if deviceWindow.isVisible { deviceWindow.close() }
-            if let preview = SCContext.previewSession { preview.stopRunning() }
-        }
+        if deviceWindow.isVisible { deviceWindow.close() }
+        if let preview = SCContext.previewSession, preview.isRunning { preview.stopRunning() }
     }
 
     func fileOutput(_ output: AVCaptureFileOutput, didFinishRecordingTo outputFileURL: URL, from connections: [AVCaptureConnection], error: Error?) {
@@ -152,6 +148,7 @@ class AVOutputClass: NSObject, AVCaptureFileOutputRecordingDelegate, AVCaptureVi
             return
         }
         SCContext.copyRecordingIfEnabled(outputFileURL)
+        if SCContext.openTrimWindowIfEnabled(outputFileURL) { return }
         let content = UNMutableNotificationContent()
         content.title = "Recording Completed".local
         content.body = String(format: "File saved to: %@".local, outputFileURL.path)

@@ -88,29 +88,32 @@ struct iDevicePopoverView: View {
                         }
                     }).buttonStyle(.plain)
                 }
-                Divider().padding(.top, 5)
-                HStack(spacing: 0) {
-                    Text("Mute").font(.system(size: 10)).foregroundStyle(.secondary).padding(.trailing, 6)
-                    Toggle(isOn: $mute) {}
+                Divider().padding(.vertical, 8)
+                HStack {
+                    Toggle("Mute", isOn: $mute)
                         .toggleStyle(.checkbox)
-                        .scaleEffect(0.83)
                     Spacer()
-                    Text("Preset").font(.system(size: 10)).foregroundStyle(.secondary).padding(.trailing, -10)
-                    Picker("", selection: $preset) {
+                    Picker("Preset", selection: $preset) {
                         Text("Low".local).tag(AVCaptureSession.Preset.low)
                         Text("Medium".local).tag(AVCaptureSession.Preset.medium)
                         Text("High".local).tag(AVCaptureSession.Preset.high)
                     }
-                    .buttonStyle(.borderless)
-                    .scaleEffect(0.7)
-                    .offset(y: -0.5)
-                }.padding(.vertical, 4).padding(.leading, 10)
+                    .pickerStyle(.menu)
+                    .fixedSize()
+                }
+                .controlSize(.small)
+                .font(.system(size: 11))
                 Text("If you are on a call, enable \"Mute\"")
-                    .font(.system(size: 10))
+                    .font(.system(size: 11))
                     .foregroundStyle(.secondary)
-                    .padding(.bottom, 1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 4)
             }
-        }.padding(5)
+        }
+        // Popovers on macOS 26 have large rounded corners; keep the content inside them.
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+        .frame(minWidth: 260)
     }
 }
 

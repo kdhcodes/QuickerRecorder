@@ -19,6 +19,7 @@ extension AppDelegate {
         // One recording at a time: start actions that refresh content first (hotkeys) can
         // both get here before either has set streamType.
         guard SCContext.streamType == nil else { return }
+        cancelReturnsToLauncher = false
         // Decided now: AppleScript changes the setting only around this call.
         SCContext.micRequested = recordMic
         SCContext.mixOnStop = false
@@ -260,32 +261,7 @@ extension AppDelegate {
         }
         
         let encoderIsH265 = (encoder.rawValue == Encoder.h265.rawValue) || recordHDR
-        if !audioOnly && !encoderIsH265 {
-            var session: VTCompressionSession?
-            let status = VTCompressionSessionCreate(
-                allocator: nil,
-                width: Int32(conf.width),
-                height: Int32(conf.height),
-                codecType: kCMVideoCodecType_H264,
-                encoderSpecification: [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder as String: true] as CFDictionary,
-                imageBufferAttributes: nil,
-                compressedDataAllocator: nil,
-                outputCallback: nil,
-                refcon: nil,
-                compressionSessionOut: &session
-            )
-            
-            if status != noErr {
-                let button = showAlertSyncOnMainThread(
-                    level: .critical,
-                    title: "Encoder Warning",
-                    message: "VideoToolbox H.264 hardware encoder doesn't support the current resolution.\nContinue with a software encoder will significantly increase the CPU usage.\n\nWould you like to use H.265 instead?".local,
-                    button1: "Use H.265",
-                    button2: "Continue with H.264"
-                )
-                if button == .alertFirstButtonReturn { ud.setValue(Encoder.h265.rawValue, forKey: "encoder") }
-            }
-        }
+        if !audioOnly && !encoderIsH265 { fitToH264HardwareEncoder(conf) }
         
         SCContext.stream = SCStream(filter: filter, configuration: conf, delegate: self)
         do {
@@ -825,5 +801,38 @@ extension AVAudioPCMBuffer {
         var peak: Float = 0
         for i in 0..<Int(frameLength) { peak = max(peak, abs(data[0][i])) }
         return peak
+    }
+}
+
+extension AppDelegate {
+    /// The H.264 hardware encoder rejects some output sizes: odd ones, and anything much
+    /// over 4096 pixels wide (a large window on a 5K display at 2x, say). Upstream asked
+    /// every time whether to switch to H.265; this scales the output down just enough
+    /// for the hardware encoder instead, keeping H.264.
+    func fitToH264HardwareEncoder(_ conf: SCStreamConfiguration) {
+        func even(_ value: Double) -> Int { max(2, Int(value) / 2 * 2) }
+        let width = Double(conf.width), height = Double(conf.height)
+        var scale = 1.0
+        // A first guess for big sizes: fit in 4096 × 2304 (or 2304 × 4096 if portrait).
+        let limit = width >= height ? (4096.0, 2304.0) : (2304.0, 4096.0)
+        if width > limit.0 || height > limit.1 { scale = min(limit.0 / width, limit.1 / height) }
+        while scale > 0.25 && !h264HardwareAccepts(width: even(width * scale), height: even(height * scale)) {
+            scale *= 0.9
+        }
+        if scale <= 0.25 { scale = 1 } // nothing worked: full size, software encoder
+        conf.width = even(width * scale)
+        conf.height = even(height * scale)
+    }
+
+    private func h264HardwareAccepts(width: Int, height: Int) -> Bool {
+        var session: VTCompressionSession?
+        let status = VTCompressionSessionCreate(
+            allocator: nil, width: Int32(width), height: Int32(height),
+            codecType: kCMVideoCodecType_H264,
+            encoderSpecification: [kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder as String: true] as CFDictionary,
+            imageBufferAttributes: nil, compressedDataAllocator: nil,
+            outputCallback: nil, refcon: nil, compressionSessionOut: &session)
+        if let session { VTCompressionSessionInvalidate(session) }
+        return status == noErr
     }
 }

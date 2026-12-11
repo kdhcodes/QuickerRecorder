@@ -20,11 +20,27 @@ class SCContext {
     static var autoStop = 0
     static var recordCam = ""
     static var recordDevice = ""
+    /// iPhone/iPad recording's session and its preview.
     static var captureSession: AVCaptureSession!
     static var previewSession: AVCaptureSession!
+    /// The camera overlay's session, started and stopped on `cameraQueue`.
+    static var cameraSession: AVCaptureSession?
+    static let cameraQueue = DispatchQueue(label: "codes.kdh.QuickerRecorder.camera")
     static var frameCache: CMSampleBuffer?
     static var filter: SCContentFilter?
-    static var isMagnifierEnabled = false
+    static var isMagnifierEnabled = false {
+        didSet {
+            // Show it at the pointer straight away, not at the next mouse event (which
+            // never came while the pointer stayed over the menu bar).
+            guard isMagnifierEnabled, !oldValue else { return }
+            DispatchQueue.main.async {
+                guard let event = NSEvent.mouseEvent(with: .mouseMoved, location: NSEvent.mouseLocation, modifierFlags: [],
+                                                     timestamp: 0, windowNumber: 0, context: nil,
+                                                     eventNumber: 0, clickCount: 0, pressure: 0) else { return }
+                AppDelegate.shared.screenMagnifierReLocation(event: event)
+            }
+        }
+    }
     static var saveFrame = false
     static var isPaused = false
     /// "Mute microphone" in the recording menu: silence is written instead, so the mic
@@ -330,14 +346,6 @@ class SCContext {
         return formatter.string(from: timePassed) ?? "Unknown".local
     }
     
-    static func isCameraRunning() -> Bool {
-        var preview = false
-        var capture = false
-        if let session = previewSession { preview = session.isRunning }
-        if let session = captureSession { capture = session.isRunning }
-        return (preview || capture)
-    }
-    
     static func pauseRecording() {
         isPaused.toggle()
         PopoverState.shared.isPaused = isPaused
@@ -431,12 +439,7 @@ class SCContext {
         
         DispatchQueue.main.async {
             controlPanel.close()
-            if isCameraRunning() {
-                if camWindow.isVisible { camWindow.close() }
-                if deviceWindow.isVisible { deviceWindow.close() }
-                if let preview = previewSession { preview.stopRunning() }
-                if let capture = captureSession { capture.stopRunning() }
-            }
+            AppDelegate.shared.closeCamera()
         }
         
         audioFile = nil // close audio file
@@ -468,12 +471,17 @@ class SCContext {
                         let exportMP3 = document.info.exportMP3
                         let format = exportMP3 ? "mp3" : document.info.format
                         let saveURL = fileURL.deletingPathExtension().appendingPathExtension(format)
-                        audioPlayerManager.saveFile(saveURL, saveAsMP3: exportMP3, onSaved: copyRecordingIfEnabled)
+                        audioPlayerManager.saveFile(saveURL, saveAsMP3: exportMP3) { saved in
+                            copyRecordingIfEnabled(saved)
+                            openTrimWindowIfEnabled(saved)
+                        }
                     }
                 } else {
                     copyRecordingIfEnabled(filePath.url)
-                    let body = String(format: "File saved to: %@".local, filePath)
-                    showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+                    if !openTrimWindowIfEnabled(filePath.url) {
+                        let body = String(format: "File saved to: %@".local, filePath)
+                        showNotification(title: "Recording Completed".local, body: body, id: "quickrecorder.completed.\(UUID().uuidString)")
+                    }
                 }
             }
         }
@@ -590,9 +598,16 @@ class SCContext {
     }
     
     static func trimVideo() {
-        if ud.bool(forKey: "trimAfterRecord") {
-            AppDelegate.shared.showTrimWindow(url: filePath.url)
-        }
+        openTrimWindowIfEnabled(filePath.url)
+    }
+
+    /// Opens the trim window for a finished recording if "Open trim window after
+    /// recording" is on and the file can be trimmed (not MP3 or a .qma package).
+    @discardableResult
+    static func openTrimWindowIfEnabled(_ url: URL) -> Bool {
+        guard ud.bool(forKey: "trimAfterRecord"), TrimModel.canTrim(url) else { return false }
+        DispatchQueue.main.async { AppDelegate.shared.showTrimWindow(url: url) }
+        return true
     }
     
     static func getCameras() -> [AVCaptureDevice] {

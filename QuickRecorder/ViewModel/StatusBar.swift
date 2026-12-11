@@ -69,6 +69,9 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             button.toolTip = nil
             statusBarItem.menu = menu
             statusBarItem.isVisible = true
+            // The item has only just been shown, so macOS may not report it visible yet;
+            // don't treat it as hidden (and flash the on-screen controls) meanwhile.
+            if timer == nil { hudGraceUntil = Date.now.addingTimeInterval(1.5) }
             tick()
             if timer == nil {
                 let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.tick() }
@@ -137,7 +140,9 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
             pause.setShortcut(for: .pauseResume)
             menu.addItem(pause)
         }
-        let stop = item(ud.bool(forKey: "trimAfterRecord") && type != .systemaudio ? "Stop and trim" : "Stop",
+        let trims = ud.bool(forKey: "trimAfterRecord")
+            && (type != .systemaudio || ud.string(forKey: "audioFormat") != AudioFormat.mp3.rawValue)
+        let stop = item(trims ? "Stop and trim" : "Stop",
                         symbol: "stop.fill", action: #selector(stopFromMenu))
         stop.setShortcut(for: .stop)
         menu.addItem(stop)
@@ -286,8 +291,11 @@ final class RecordingStatusItem: NSObject, NSMenuDelegate {
 
     /// Shown when "Show recording controls on screen" is on, and always when the menu bar
     /// item can't be seen (e.g. hidden behind the notch on a full menu bar).
+    private var hudGraceUntil: Date?
+
     private func updateHUD() {
-        let itemVisible = statusBarItem.button?.window?.occlusionState.contains(.visible) ?? false
+        let settling = hudGraceUntil.map { Date.now < $0 } ?? false
+        let itemVisible = settling || (statusBarItem.button?.window?.occlusionState.contains(.visible) ?? false)
         let wanted = ud.bool(forKey: "showRecordingHUD") || !itemVisible
         if wanted && !controlPanel.isVisible {
             showHUD()

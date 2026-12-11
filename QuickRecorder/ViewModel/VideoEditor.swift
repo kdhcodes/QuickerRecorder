@@ -3,7 +3,8 @@
 //  QuickerRecorder
 //
 //  The trim window (docs/design-handoff, screen 05): opens after a recording stops,
-//  with the recording already on the clipboard.
+//  with the recording already on the clipboard. Audio-only recordings get the same
+//  window with a waveform in place of the video.
 //  - Esc (or closing the window) keeps the original as it is.
 //  - Save trims to the yellow range, replaces the file and puts it on the clipboard.
 //  - Copy puts the kept range on the clipboard without changing the file.
@@ -79,6 +80,11 @@ final class TrimModel: ObservableObject {
     @Published var thumbnails: [CGImage] = []
     @Published var waveforms: [Waveform] = []
     @Published var clipboard: ClipboardContents = .none
+    /// False for audio-only recordings: the waveform stands in for the video.
+    @Published var hasVideo = true
+    /// Briefly true after Copy, to show a checkmark on the button.
+    @Published var justCopied = false
+    private var copiedReset: DispatchWorkItem?
     /// A short description of work in progress ("Saving…"), which disables the buttons.
     @Published var busy: String?
 
@@ -147,6 +153,7 @@ final class TrimModel: ObservableObject {
         keepEnd = duration
 
         var parts = [String]()
+        hasVideo = !((try? await asset.loadTracks(withMediaType: .video)) ?? []).isEmpty
         if let video = try? await asset.loadTracks(withMediaType: .video).first,
            let (size, fps, transform) = try? await video.load(.naturalSize, .nominalFrameRate, .preferredTransform) {
             let shown = size.applying(transform)
@@ -162,7 +169,7 @@ final class TrimModel: ObservableObject {
         }
         subtitle = parts.joined(separator: " · ")
 
-        Task { @MainActor in thumbnails = await makeThumbnails() }
+        if hasVideo { Task { @MainActor in thumbnails = await makeThumbnails() } }
         Task { @MainActor in waveforms = await makeWaveforms(audioTracks) }
     }
 
@@ -276,13 +283,15 @@ final class TrimModel: ObservableObject {
     private func handleKey(_ event: NSEvent) -> NSEvent? {
         guard let window, event.window === window, busy == nil else { return event }
         let command = event.modifierFlags.contains(.command)
-        switch (event.keyCode, command) {
-        case (53, false): window.close()                           // Esc: keep the original
-        case (49, false): togglePlay()                             // Space
-        case (36, false), (76, false), (1, true): save()           // Return, Enter, ⌘S
-        case (51, true): moveToTrash()                             // ⌘⌫
-        case (34, false): setStart(current)                        // I
-        case (31, false): setEnd(current)                          // O
+        // Letters by the character typed, so I, O and S follow the keyboard layout.
+        let character = event.charactersIgnoringModifiers?.lowercased() ?? ""
+        switch (event.keyCode, character, command) {
+        case (53, _, false): window.close()                              // Esc: keep the original
+        case (49, _, false): togglePlay()                                // Space
+        case (36, _, false), (76, _, false), (_, "s", true): save()      // Return, Enter, ⌘S
+        case (51, _, true): moveToTrash()                                // ⌘⌫
+        case (_, "i", false): setStart(current)                          // I
+        case (_, "o", false): setEnd(current)                            // O
         default: return event
         }
         return nil
@@ -352,6 +361,7 @@ final class TrimModel: ObservableObject {
         guard isTrimmed else {
             SCContext.copyFileToClipboard(url)
             clipboard = .original
+            showCopied()
             return
         }
         busy = "Copying…".local
@@ -360,11 +370,20 @@ final class TrimModel: ObservableObject {
                 let copyURL = try await exportKeptRangeToTemporaryFile()
                 SCContext.copyFileToClipboard(copyURL)
                 clipboard = .trimmed
+                showCopied()
             } catch {
                 showError("Couldn't copy the trimmed clip.".local, error)
             }
             busy = nil
         }
+    }
+
+    private func showCopied() {
+        copiedReset?.cancel()
+        justCopied = true
+        let reset = DispatchWorkItem { [weak self] in self?.justCopied = false }
+        copiedReset = reset
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2, execute: reset)
     }
 
     /// Shares the kept range (the whole file if it isn't trimmed).
@@ -408,6 +427,11 @@ final class TrimModel: ObservableObject {
         try await session.export(to: destination, as: Self.fileType(for: url))
     }
 
+    /// Whether a file of this kind can be trimmed here (AVFoundation can't write MP3).
+    static func canTrim(_ url: URL) -> Bool {
+        ["mp4", "mov", "m4v", "m4a"].contains(url.pathExtension.lowercased())
+    }
+
     /// "<name> (trimmed).<ext>" in the temporary recordings folder, replacing an older one.
     private func exportKeptRangeToTemporaryFile() async throws -> URL {
         let folder = URL(fileURLWithPath: tempSaveDirectory, isDirectory: true)
@@ -422,6 +446,7 @@ final class TrimModel: ObservableObject {
         switch url.pathExtension.lowercased() {
         case "mov": return .mov
         case "m4v": return .m4v
+        case "m4a": return .m4a
         default: return .mp4
         }
     }
@@ -452,11 +477,21 @@ struct TrimView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            PlayerLayerView(player: model.player)
-                .background(Color.black)
-                .clipShape(RoundedRectangle(cornerRadius: 14))
-                .frame(minHeight: 220, maxHeight: .infinity)
-                .padding(.horizontal, 24)
+            Group {
+                if model.hasVideo {
+                    PlayerLayerView(player: model.player)
+                        .background(Color.black)
+                } else {
+                    Image(systemName: "waveform")
+                        .font(.system(size: 56, weight: .light))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(Color.primary.opacity(0.05))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .frame(minHeight: 220, maxHeight: .infinity)
+            .padding(.horizontal, 24)
             transport
                 .padding(.horizontal, 24)
                 .padding(.top, 14)
@@ -464,7 +499,8 @@ struct TrimView: View {
                 .frame(height: 64)
                 .padding(.horizontal, 24)
                 .padding(.top, 6)
-            if !model.waveforms.isEmpty {
+            // Audio only with one track: the timeline already shows it.
+            if !model.waveforms.isEmpty && (model.hasVideo || model.waveforms.count > 1) {
                 VStack(spacing: 6) {
                     ForEach(model.waveforms) { waveform in
                         HStack(spacing: 12) {
@@ -500,9 +536,12 @@ struct TrimView: View {
             }
             .padding(.leading, 80) // clear of the traffic lights
             Spacer()
-            Button(action: model.copy) { Image(systemName: "doc.on.doc") }
+            Button(action: model.copy) {
+                Image(systemName: model.justCopied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+            }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
-                .accessibilityLabel("Copy".local)
+                .accessibilityLabel(model.justCopied ? "Copied".local : "Copy".local)
                 .help(model.isTrimmed ? "Copy the trimmed clip".local : "Copy the recording".local)
             Button(action: model.share) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
@@ -529,13 +568,6 @@ struct TrimView: View {
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
             Spacer()
-            Text("Keeping").font(.system(size: 12)).foregroundStyle(.secondary)
-            Text("\(TrimModel.format(model.keepStart)) – \(TrimModel.format(model.keepEnd)) · \(TrimModel.format(model.keepEnd - model.keepStart))")
-                .font(.system(size: 12, weight: .semibold))
-                .monospacedDigit()
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
-                .background(Capsule().fill(Color(nsColor: .systemYellow).opacity(0.25)))
             Button(action: model.toggleMute) { Image(systemName: model.isMuted ? "speaker.slash" : "speaker.wave.2") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 13, isSelected: model.isMuted))
                 .accessibilityLabel(model.isMuted ? "Unmute".local : "Mute".local)
@@ -554,25 +586,15 @@ struct TrimView: View {
                 .foregroundStyle(Color(nsColor: .systemRed))
                 .help("Move to Trash (⌘⌫)".local)
                 Spacer()
-                VStack(spacing: 2) {
-                    Text("Drag the yellow handles to trim · Space to play · Esc to keep the original")
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    if let busy = model.busy {
-                        HStack(spacing: 6) {
-                            ProgressView().controlSize(.small)
-                            Text(busy)
-                        }
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    } else if model.clipboard != .none {
-                        Label(model.clipboard == .trimmed ? "Trimmed clip on clipboard" : "Original on clipboard",
-                              systemImage: "doc.on.clipboard")
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                if let busy = model.busy {
+                    HStack(spacing: 6) {
+                        ProgressView().controlSize(.small)
+                        Text(busy)
                     }
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
                 }
-                .lineLimit(1)
                 Spacer()
                 Button("Save As…", action: model.saveAs)
                     .buttonStyle(.glass)
@@ -589,7 +611,10 @@ struct TrimView: View {
     }
 }
 
-/// The filmstrip with the yellow kept range and the playhead.
+/// The filmstrip with the yellow kept range and the playhead. The handles sit outside
+/// the kept range, so their inner edges mark where it starts and ends, and the
+/// playhead lines up with an inner edge at either end. The strip is inset by a
+/// handle's width on each side to leave them room.
 struct TrimTimeline: View {
     @ObservedObject var model: TrimModel
 
@@ -600,39 +625,40 @@ struct TrimTimeline: View {
     var body: some View {
         GeometryReader { geometry in
             let width = geometry.size.width
-            let startX = x(for: model.keepStart, width: width)
-            let endX = x(for: model.keepEnd, width: width)
-            let playX = x(for: model.current, width: width)
+            let inner = max(1, width - handleWidth * 2)
+            let startX = x(for: model.keepStart, inner: inner)
+            let endX = x(for: model.keepEnd, inner: inner)
+            let playX = x(for: model.current, inner: inner)
             ZStack(alignment: .topLeading) {
-                // Filmstrip, scrubbed by dragging anywhere on it.
-                filmstrip(width: width)
-                    .frame(width: width, height: stripHeight)
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    .offset(y: 8)
+                // Filmstrip (a waveform for audio), scrubbed by dragging anywhere on it.
+                filmstrip(width: inner)
+                    .frame(width: inner, height: stripHeight)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+                    .offset(x: handleWidth, y: 8)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(space)).onChanged { value in
                         model.player.pause()
-                        model.seek(to: time(for: value.location.x, width: width))
+                        model.seek(to: time(for: value.location.x, inner: inner))
                     })
 
                 // Outside the kept range is dimmed.
                 Rectangle().fill(.black.opacity(0.55))
-                    .frame(width: max(0, startX), height: stripHeight)
-                    .offset(y: 8)
+                    .frame(width: max(0, startX - handleWidth), height: stripHeight)
+                    .offset(x: handleWidth, y: 8)
                     .allowsHitTesting(false)
                 Rectangle().fill(.black.opacity(0.55))
-                    .frame(width: max(0, width - endX), height: stripHeight)
+                    .frame(width: max(0, width - handleWidth - endX), height: stripHeight)
                     .offset(x: endX, y: 8)
                     .allowsHitTesting(false)
 
-                // The kept range: a yellow border with a grab handle at each end.
+                // The kept range: a yellow frame whose ends are the grab handles.
                 RoundedRectangle(cornerRadius: 9)
                     .strokeBorder(yellow, lineWidth: 3)
-                    .frame(width: max(handleWidth * 2, endX - startX), height: stripHeight)
-                    .offset(x: startX, y: 8)
+                    .frame(width: endX - startX + handleWidth * 2, height: stripHeight)
+                    .offset(x: startX - handleWidth, y: 8)
                     .allowsHitTesting(false)
-                handle(at: startX, leading: true, width: width)
-                handle(at: endX - handleWidth, leading: false, width: width)
+                handle(leading: true, at: startX - handleWidth, inner: inner)
+                handle(leading: false, at: endX, inner: inner)
 
                 // Playhead: a white line with a knob, 24pt wide to grab.
                 VStack(spacing: 0) {
@@ -646,7 +672,7 @@ struct TrimTimeline: View {
                 .offset(x: playX - 12, y: 0)
                 .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(space)).onChanged { value in
                     model.player.pause()
-                    model.seek(to: time(for: value.location.x, width: width))
+                    model.seek(to: time(for: value.location.x, inner: inner))
                 })
                 .accessibilityLabel("Playhead".local)
             }
@@ -658,7 +684,11 @@ struct TrimTimeline: View {
 
     @ViewBuilder
     private func filmstrip(width: CGFloat) -> some View {
-        if model.thumbnails.isEmpty {
+        if !model.hasVideo, let waveform = model.waveforms.first {
+            WaveformView(waveform: waveform, model: model)
+                .padding(.vertical, 6)
+                .background(Color.primary.opacity(0.08))
+        } else if model.thumbnails.isEmpty {
             Rectangle().fill(Color.primary.opacity(0.08))
         } else {
             HStack(spacing: 0) {
@@ -673,7 +703,9 @@ struct TrimTimeline: View {
         }
     }
 
-    private func handle(at x: CGFloat, leading: Bool, width: CGFloat) -> some View {
+    /// A handle's left edge is at `x`. Dragging moves its inner edge with the pointer,
+    /// allowing for where on the handle it was grabbed (about its middle).
+    private func handle(leading: Bool, at x: CGFloat, inner: CGFloat) -> some View {
         UnevenRoundedRectangle(cornerRadii: leading
                                ? .init(topLeading: 9, bottomLeading: 9)
                                : .init(bottomTrailing: 9, topTrailing: 9))
@@ -683,7 +715,8 @@ struct TrimTimeline: View {
             .offset(x: x, y: 8)
             .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .named(space)).onChanged { value in
                 model.player.pause()
-                let seconds = time(for: value.location.x, width: width)
+                let edge = value.location.x + (leading ? handleWidth / 2 : -handleWidth / 2)
+                let seconds = time(for: edge, inner: inner)
                 if leading { model.setStart(seconds) } else { model.setEnd(seconds) }
             })
             .accessibilityLabel(leading ? "Trim start".local : "Trim end".local)
@@ -691,14 +724,15 @@ struct TrimTimeline: View {
             .help(leading ? "Drag to set where the clip starts (I)".local : "Drag to set where the clip ends (O)".local)
     }
 
-    private func x(for seconds: Double, width: CGFloat) -> CGFloat {
-        guard model.duration > 0 else { return 0 }
-        return CGFloat(seconds / model.duration) * width
+    /// Position in the timeline of a time: from the left handle's inner edge (the
+    /// strip's start) to the right handle's.
+    private func x(for seconds: Double, inner: CGFloat) -> CGFloat {
+        guard model.duration > 0 else { return handleWidth }
+        return handleWidth + CGFloat(seconds / model.duration) * inner
     }
 
-    private func time(for x: CGFloat, width: CGFloat) -> Double {
-        guard width > 0 else { return 0 }
-        return Double(min(max(x, 0), width) / width) * model.duration
+    private func time(for x: CGFloat, inner: CGFloat) -> Double {
+        Double(min(max(x - handleWidth, 0), inner) / inner) * model.duration
     }
 }
 

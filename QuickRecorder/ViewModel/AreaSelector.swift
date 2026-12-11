@@ -4,7 +4,8 @@
 //
 //  Created by apple on 2024/4/20.
 //  Redesigned for QuickerRecorder (docs/design-handoff, screen 03): a dimmed overlay
-//  per display with a selection, a size badge, and a glass toolbar that follows it.
+//  on every display. The active one (the display last clicked) has the selection, a
+//  size badge and the glass toolbar; clicking another display makes it active.
 //
 
 import SwiftUI
@@ -117,15 +118,8 @@ struct AreaToolbar: View {
             }
             .font(.system(size: 13))
             .padding(.horizontal, 12)
-            .frame(width: 720, height: 60)
+            .frame(width: 680, height: 60)
             .glassCapsule()
-
-            Text(hasSelection
-                 ? "Drag to adjust · Space to move · Return to record · Esc to cancel".local
-                 : "Drag to select an area · Esc to cancel".local)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.6), radius: 3, y: 1)
         }
         .padding(12) // room for the glass shadow
         .fixedSize()
@@ -211,20 +205,18 @@ struct AreaToolbar: View {
     }
 
     private var recordButton: some View {
+        // The launcher's record button, smaller.
         Button { model.overlay?.record() } label: {
-            HStack(spacing: 7) {
-                Circle().stroke(.white, lineWidth: 2).frame(width: 13, height: 13)
-                Text("Record").fontWeight(.semibold)
+            ZStack {
+                Circle().fill(Color(nsColor: .systemRed)).frame(width: 40, height: 40)
+                Circle().stroke(.white, lineWidth: 2).frame(width: 14, height: 14)
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 38)
-            .background(Capsule().fill(Color(nsColor: .systemRed)))
-            .contentShape(Capsule())
+            .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .disabled(!hasSelection)
         .opacity(hasSelection ? 1 : 0.5)
+        .accessibilityLabel("Record".local)
         .help("Record (Return)".local)
     }
 }
@@ -255,14 +247,26 @@ final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
 // MARK: - Overlay
 
 class ScreenshotOverlayView: NSView {
-    /// Boxes drawn on each display (by screen name) since the selector opened, so
-    /// clicking over to another display and back restores the box drawn there.
-    /// Cleared each time the selector opens, which then starts with no box.
-    static var sessionAreas = [CGDirectDisplayID: NSRect]()
-
     let model = AreaSelectionModel()
     private var toolbarHost: NSHostingView<AreaToolbar>!
     private var badgeHost: PassthroughHostingView<AreaSizeBadge>!
+    /// Measured once: the toolbar must not move when a field starts editing.
+    private var toolbarSize: NSSize?
+
+    /// The display being chosen on: it shows the selection and the toolbar. The others
+    /// are only dimmed, and keep their box (hidden) in case you click back to them.
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            updateShapes()
+            layoutAccessories()
+            if isActive {
+                SCContext.screenArea = selectionRect
+                window?.makeKey()
+                window?.makeFirstResponder(self)
+            }
+        }
+    }
 
     var selectionRect: NSRect? {
         didSet {
@@ -308,7 +312,7 @@ class ScreenshotOverlayView: NSView {
     override var acceptsFirstResponder: Bool { true }
 
     // Cursor rects only apply in the active app's key window; a tracking area that is
-    // always active keeps the crosshair however the selector was opened.
+    // always active keeps the cursor right however the selector was opened.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach { removeTrackingArea($0) }
@@ -318,27 +322,54 @@ class ScreenshotOverlayView: NSView {
     override func mouseEntered(with event: NSEvent) { updateCursor(at: convert(event.locationInWindow, from: nil)) }
     override func mouseMoved(with event: NSEvent) { updateCursor(at: convert(event.locationInWindow, from: nil)) }
 
+    /// Arrow over the toolbar; a resize cursor on an edge or corner of the box; an open
+    /// hand inside it (or anywhere while Space is held); a crosshair elsewhere, to draw.
     private func updateCursor(at point: NSPoint) {
-        if toolbarHost.frame.contains(point) {
+        if !toolbarHost.isHidden && toolbarHost.frame.contains(point) {
             NSCursor.arrow.set()
-        } else if spaceDown || (selectionRect?.contains(point) ?? false && handleForPoint(point) == .none) {
+        } else if spaceDown {
+            NSCursor.openHand.set()
+        } else if let cursor = Self.resizeCursor(for: handleForPoint(point)) {
+            cursor.set()
+        } else if isActive, selectionRect?.contains(point) == true {
             NSCursor.openHand.set()
         } else {
             NSCursor.crosshair.set()
         }
     }
 
+    private static func resizeCursor(for handle: ResizeHandle) -> NSCursor? {
+        let position: NSCursor.FrameResizePosition
+        switch handle {
+        case .none: return nil
+        case .topLeft: position = .topLeft
+        case .top: position = .top
+        case .topRight: position = .topRight
+        case .right: position = .right
+        case .bottomRight: position = .bottomRight
+        case .bottom: position = .bottom
+        case .bottomLeft: position = .bottomLeft
+        case .left: position = .left
+        }
+        return NSCursor.frameResize(position: position, directions: .all)
+    }
+
+    /// Clicks anywhere on the toolbar's area belong to the toolbar, even between its
+    /// controls, so they never start a new box underneath it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if hit === self, !toolbarHost.isHidden, toolbarHost.frame.contains(convert(point, from: superview)) {
+            return toolbarHost
+        }
+        return hit
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         guard window != nil else { return }
-        if let id = window?.screen?.displayID, let area = Self.sessionAreas[id], bounds.contains(area) {
-            selectionRect = area
-        } else {
-            // No preset box: the screen dims and you drag to draw one straight away.
-            selectionRect = nil
-        }
-        SCContext.screenArea = selectionRect
-        window?.makeFirstResponder(self)
+        // No preset box: the screen dims and you drag to draw one straight away.
+        selectionRect = nil
+        if isActive { window?.makeFirstResponder(self) }
     }
 
     override func viewDidChangeEffectiveAppearance() {
@@ -349,6 +380,11 @@ class ScreenshotOverlayView: NSView {
     // MARK: Drawing
 
     private func updateShapes() {
+        // Layer changes animate by default, which made the dimming fade in and the box
+        // lag behind the pointer.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
         shapesLayer.frame = bounds
         shapesLayer.sublayers?.forEach { $0.removeFromSuperlayer() }
 
@@ -356,6 +392,7 @@ class ScreenshotOverlayView: NSView {
         let dim = CAShapeLayer()
         let path = CGMutablePath()
         path.addRect(bounds)
+        let selectionRect = isActive ? self.selectionRect : nil
         if let rect = selectionRect { path.addRect(rect) }
         dim.path = path
         dim.fillRule = .evenOdd
@@ -388,20 +425,22 @@ class ScreenshotOverlayView: NSView {
     /// size badge sits above the selection's top-left corner.
     private func layoutAccessories() {
         guard let toolbarHost, let badgeHost else { return }
+        toolbarHost.isHidden = !isActive
         let margin: CGFloat = 16
-        let toolbarSize = toolbarHost.fittingSize
-        // The launcher bar's bottom edge is 80pt above the visible frame's bottom (see
-        // AppDelegate.showLauncher). The hosting view here is 12pt padding, the hint line
-        // and 10pt spacing below the capsule: height - 72 in all.
+        let toolbarSize = self.toolbarSize ?? toolbarHost.fittingSize
+        if self.toolbarSize == nil, toolbarSize.height > 0 { self.toolbarSize = toolbarSize }
+        // Centred on where the launcher bar sits: its 84pt capsule's bottom edge is 80pt
+        // above the visible frame's bottom (see AppDelegate.showLauncher). The toolbar's
+        // capsule is 60pt, inside 12pt of padding.
         let visibleBottom = window?.screen.map { $0.visibleFrame.minY - $0.frame.minY } ?? 0
         var origin = NSPoint(x: bounds.midX - toolbarSize.width / 2,
-                             y: visibleBottom + 80 - (toolbarSize.height - 72))
+                             y: visibleBottom + 80 + (84 - 60) / 2 - 12)
         origin.x = min(max(origin.x, margin), bounds.maxX - toolbarSize.width - margin)
         origin.y = min(max(origin.y, margin), bounds.maxY - toolbarSize.height - margin)
         toolbarHost.frame = NSRect(origin: origin, size: toolbarSize)
 
         let badgeSize = badgeHost.fittingSize
-        if let rect = selectionRect {
+        if isActive, let rect = selectionRect {
             var badgeOrigin = NSPoint(x: rect.minX, y: rect.maxY + 6)
             if badgeOrigin.y + badgeSize.height > bounds.maxY { badgeOrigin.y = rect.maxY - badgeSize.height - 6 }
             badgeOrigin.x = min(max(badgeOrigin.x, 4), bounds.maxX - badgeSize.width - 4)
@@ -420,15 +459,23 @@ class ScreenshotOverlayView: NSView {
 
     // MARK: Handles
 
+    /// Which edge or corner a point grabs: anywhere within 8pt of an edge, or 16pt of a
+    /// corner (corners win), so the box is easy to resize without hunting for the dots.
     func handleForPoint(_ point: NSPoint) -> ResizeHandle {
-        guard let rect = selectionRect else { return .none }
-        for handle in ResizeHandle.allCases {
-            // A bit larger than the drawn dot, so the handles are easy to grab.
-            if let controlPoint = controlPointForHandle(handle, inRect: rect),
-               NSRect(origin: controlPoint, size: CGSize(width: controlPointSize, height: controlPointSize)).insetBy(dx: -5, dy: -5).contains(point) {
-                return handle
-            }
-        }
+        guard isActive, let rect = selectionRect else { return .none }
+        let edge: CGFloat = 8, corner: CGFloat = 16
+        let dLeft = abs(point.x - rect.minX), dRight = abs(point.x - rect.maxX)
+        let dBottom = abs(point.y - rect.minY), dTop = abs(point.y - rect.maxY)
+        let alongX = point.x >= rect.minX - edge && point.x <= rect.maxX + edge
+        let alongY = point.y >= rect.minY - edge && point.y <= rect.maxY + edge
+        if dLeft <= corner && dTop <= corner { return .topLeft }
+        if dRight <= corner && dTop <= corner { return .topRight }
+        if dLeft <= corner && dBottom <= corner { return .bottomLeft }
+        if dRight <= corner && dBottom <= corner { return .bottomRight }
+        if dTop <= edge && alongX { return .top }
+        if dBottom <= edge && alongX { return .bottom }
+        if dLeft <= edge && alongY { return .left }
+        if dRight <= edge && alongY { return .right }
         return .none
     }
 
@@ -453,12 +500,17 @@ class ScreenshotOverlayView: NSView {
     // MARK: Mouse
 
     override func mouseDown(with event: NSEvent) {
+        // A click on another display moves the selector there.
+        if !isActive { (window as? ScreenshotWindow)?.activate() }
         let location = convert(event.locationInWindow, from: nil)
         initialLocation = location
         lastMouseLocation = location
         rectAtMouseDown = selectionRect
         activeHandle = spaceDown ? .none : handleForPoint(location)
-        if let rect = selectionRect, spaceDown || NSPointInRect(location, rect) { dragIng = true }
+        if activeHandle == .none, let rect = selectionRect, spaceDown || NSPointInRect(location, rect) {
+            dragIng = true
+            NSCursor.closedHand.set()
+        }
         window?.makeFirstResponder(self)
     }
 
@@ -534,6 +586,7 @@ class ScreenshotOverlayView: NSView {
         }
         rectAtMouseDown = nil
         rememberSelection()
+        updateCursor(at: convert(event.locationInWindow, from: nil))
     }
 
     /// Applies an aspect ratio after a handle drag, keeping the edge opposite the handle.
@@ -559,8 +612,6 @@ class ScreenshotOverlayView: NSView {
 
     private func rememberSelection() {
         SCContext.screenArea = selectionRect
-        // Remember it for this display, so switching away and back restores it.
-        if let rect = selectionRect, let id = window?.screen?.displayID { Self.sessionAreas[id] = rect }
     }
 
     // MARK: Toolbar actions
@@ -604,28 +655,39 @@ class ScreenshotOverlayView: NSView {
 
     func cancel() {
         AppDelegate.shared.closeAreaSelector()
-        // Opened in place of the launcher, or from it: go back to it to choose another mode.
-        if escapeAreaSelectorToLauncher {
-            escapeAreaSelectorToLauncher = false
-            AppDelegate.shared.showLauncher()
-        }
+        AppDelegate.shared.returnToLauncherIfCancelled()
     }
 
     func switchToWindowPicking() {
-        escapeAreaSelectorToLauncher = false
+        // Esc while picking still goes back to the launcher if that's where this began.
+        let toLauncher = cancelReturnsToLauncher
         AppDelegate.shared.closeAreaSelector()
         WindowHighlighter.shared.registerMouseMonitor(mode: 1)
+        cancelReturnsToLauncher = toLauncher
     }
 
     func record() {
         // A zero-sized area crashes AVAssetWriter, so refuse it while the selector is open.
-        guard let area = selectionRect, area.width >= 1, area.height >= 1,
-              let screen = window?.screen,
-              let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
+        guard let area = selectionRect, area.width >= 1, area.height >= 1, let screen = window?.screen
         else { NSSound.beep(); return }
+        if let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID }) {
+            record(area, on: display, screen: screen)
+            return
+        }
+        // The selector opens before the shareable content has been fetched; fetch it now.
+        SCContext.updateAvailableContent {
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let display = SCContext.availableContent?.displays.first(where: { $0.displayID == screen.displayID })
+                else { NSSound.beep(); return }
+                self.record(area, on: display, screen: screen)
+            }
+        }
+    }
+
+    private func record(_ area: NSRect, on display: SCDisplay, screen: NSScreen) {
         SCContext.screenArea = area
         let autoStop = model.autoStop
-        escapeAreaSelectorToLauncher = false
+        cancelReturnsToLauncher = false
         AppDelegate.shared.closeAreaSelector()
         closeAllWindow()
 
@@ -672,13 +734,23 @@ class ScreenshotWindow: NSPanel {
     // Borderless panels can't become key by default, so Esc never reached the app. As a
     // non-activating panel it takes the keyboard without activating the app.
     override var canBecomeKey: Bool { true }
+
+    /// Makes this display's overlay the one with the selection and toolbar.
+    func activate() {
+        for case let other as ScreenshotWindow in NSApp.windows where other !== self {
+            other.overlay.isActive = false
+        }
+        overlay.isActive = true
+    }
 }
 
 /// Keys for the area selector: Esc cancels, Return records, Space held moves the box.
 /// Installed as a local monitor while the selector is open. Return and Space are left
 /// alone while typing in the W / H fields.
 func areaSelectorKeyEvent(_ event: NSEvent) -> NSEvent? {
-    guard let overlay = (NSApp.windows.first(where: { $0.title == areaSelectorTitle && $0.isVisible }) as? ScreenshotWindow)?.overlay
+    guard let overlay = NSApp.windows.lazy
+        .compactMap({ ($0 as? ScreenshotWindow)?.overlay })
+        .first(where: { $0.isActive && $0.window?.isVisible == true })
     else { return event }
     let editingText = NSApp.keyWindow?.firstResponder is NSTextView
     switch event.keyCode {
