@@ -15,6 +15,8 @@
 
 ## How it works
 
+Once started (or at login), QuickerRecorder waits in the background, in the menu bar and on your shortcuts. To record:
+
 1. **Open it** (Dock, menu bar, Spotlight or a shortcut) and you're straight into area selection: drag a box, or type its size, and pick an aspect ratio.
 2. **Record** with the toolbar under the box: microphone, system audio and a camera bubble can each be switched on, and the timer menu sets a countdown or "Stop after".
 3. **Stop** from the red capsule in the menu bar, or with your Stop shortcut.

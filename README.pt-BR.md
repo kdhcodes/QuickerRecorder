@@ -16,6 +16,8 @@
 
 ## Como funciona
 
+Depois de aberto (ou ao iniciar a sessão), o QuickerRecorder fica em segundo plano, na barra de menus e nos seus atalhos. Para gravar:
+
 1. **Abrir**: pelo Dock, pela barra de menus, pelo Spotlight ou por um atalho. Você vai direto para a seleção de área: arraste um retângulo ou digite o tamanho dele, e escolha uma proporção.
 2. **Gravar**: pela barra de ferramentas abaixo do retângulo. Microfone, áudio do sistema e uma bolha de câmera podem ser ativados individualmente, e o menu do temporizador define uma contagem regressiva ou "Parar após".
 3. **Parar**: pela cápsula vermelha na barra de menus ou pelo atalho que você definiu para parar.

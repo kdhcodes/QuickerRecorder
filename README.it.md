@@ -16,6 +16,8 @@
 
 ## Come funziona
 
+Una volta avviato (o al login), QuickerRecorder resta in attesa in background, nella barra dei menu e sulle tue abbreviazioni. Per registrare:
+
 1. **Aprilo** (dal Dock, dalla barra dei menu, da Spotlight o con un'abbreviazione) e passi subito alla selezione dell'area: trascina un riquadro o digitane le dimensioni, e scegli le proporzioni.
 2. **Registra** con la barra sotto il riquadro: microfono, audio di sistema e bolla della videocamera si attivano uno per uno, e il menu del timer imposta un conto alla rovescia o «Interrompi dopo».
 3. **Interrompi** dalla capsula rossa nella barra dei menu, o con la tua abbreviazione per Interrompi.

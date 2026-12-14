@@ -16,6 +16,8 @@
 
 ## Fonctionnement
 
+Une fois lancé (ou à l’ouverture de session), QuickerRecorder attend en arrière-plan, dans la barre des menus et sur vos raccourcis. Pour enregistrer :
+
 1. **Ouvrir l’app** (Dock, barre des menus, Spotlight ou raccourci) : vous arrivez directement dans la sélection de zone. Tracez un cadre ou saisissez sa taille, puis choisissez des proportions.
 2. **Enregistrer** avec la barre d’outils sous le cadre : le micro, l’audio système et une bulle caméra s’activent chacun séparément, et le menu du minuteur règle un compte à rebours ou « Arrêter après ».
 3. **Arrêter** depuis la capsule rouge de la barre des menus, ou avec votre raccourci d’arrêt.

@@ -16,6 +16,8 @@
 
 ## So funktioniert’s
 
+Nach dem Start (oder bei der Anmeldung) wartet QuickerRecorder im Hintergrund, in der Menüleiste und auf deine Kurzbefehle. Zum Aufnehmen:
+
 1. **Öffnen** (über Dock, Menüleiste, Spotlight oder einen Kurzbefehl) – und schon bist du in der Bereichsauswahl: Zieh einen Rahmen auf oder gib seine Größe ein und wähle ein Seitenverhältnis.
 2. **Aufnehmen** mit der Symbolleiste unter dem Rahmen: Mikrofon, Systemaudio und eine Kamerablase lassen sich einzeln einschalten, und im Timer-Menü stellst du einen Countdown oder „Stoppen nach“ ein.
 3. **Stoppen** über die rote Kapsel in der Menüleiste oder mit deinem Kurzbefehl zum Stoppen.
