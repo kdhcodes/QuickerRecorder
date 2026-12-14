@@ -1,7 +1,8 @@
 # Builds QuickerRecorder.app, signs it with the Developer ID certificate, notarizes it
 # and publishes it. See RELEASING.md for how to cut a release and set up the secrets.
 #
-# - Push a tag like v2.0.0 -> the tests run first; then a GitHub release with
+# - Push a tag like v2.0.0 -> the tests run first (or the Tests run already going on
+#   that commit is used); then a GitHub release with
 #   QuickerRecorder-2.0.0.zip and appcast.xml (Sparkle's update feed) attached, and
 #   Casks/quickerrecorder.rb on main bumped to the new version.
 #   The tag (minus the "v") becomes the app's version; the run number its build number.
@@ -33,11 +34,46 @@ env:
   SPARKLE_SHA256: 1a856d2a9edb8e628de88121d7be04cf0e2167f8641650b78fca00b14244cf27
 
 jobs:
+  # Pushing main and a tag together starts the Tests workflow on the same commit. Rather
+  # than test it twice on two macOS runners, use that run's result: wait for it if it's
+  # still going, and only test here if there's no passing run for this commit. This job
+  # runs on Linux, which always has runners free.
+  tested:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.check.outputs.passed }}
+    steps:
+      - id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=false
+          for i in $(seq 1 120); do # up to an hour
+            runs="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?head_sha=$GITHUB_SHA&event=push&per_page=20" --jq '.workflow_runs')"
+            if jq -e 'any(.[]; .status == "completed" and .conclusion == "success")' <<<"$runs" > /dev/null; then
+              passed=true; echo "Tests already passed for $GITHUB_SHA."; break
+            fi
+            if jq -e 'any(.[]; .status != "completed")' <<<"$runs" > /dev/null; then
+              echo "Waiting for the Tests run on $GITHUB_SHA…"; sleep 30; continue
+            fi
+            # A Tests run pushed with the tag can take a moment to appear.
+            if [[ "$(jq length <<<"$runs")" == 0 && $i -le 4 ]]; then sleep 30; continue; fi
+            echo "No passing Tests run for $GITHUB_SHA; testing here."; break
+          done
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
+
   test:
+    needs: tested
+    if: needs.tested.outputs.passed != 'true'
     uses: ./.github/workflows/test.yml
 
   release:
-    needs: test
+    needs: [tested, test]
+    # Runs after the tests here passed, or were skipped because the Tests workflow had
+    # already passed on this commit.
+    if: ${{ !cancelled() && needs.tested.result == 'success' && (needs.test.result == 'success' || needs.test.result == 'skipped') }}
     # Intel runners: GitHub's Apple Silicon pool has often been too busy to start a job at
     # all. Release builds are universal (arm64 and x86_64) whichever Mac builds them.
     runs-on: macos-26-intel

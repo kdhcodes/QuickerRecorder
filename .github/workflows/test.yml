@@ -1,28 +1,26 @@
 # Unit tests for the QuickerRecorderCore package, and a build of the app so code that
-# doesn't compile fails here rather than at release time. Runs on every push to main
-# and every pull request; the release workflow runs it first and won't release if it
-# fails.
+# doesn't compile fails here rather than at release time. Runs on pushes to main and
+# pull requests that change code (see the paths below). A release uses this workflow's
+# run on the same commit, or runs it itself, and won't release if it fails.
 
 name: Tests
 
 on:
-  # Skipped when a push or pull request only changes docs, images, the cask or the
-  # funding file; any other file in it runs the tests.
+  # Only for changes that can affect the build: the app, its project, the package, or
+  # this workflow. Docs, images, the cask and the release workflow don't start a run.
   push:
     branches: [main]
-    paths-ignore:
-      - "**.md"
-      - "img/**"
-      - "Casks/**"
-      - ".github/FUNDING.yml"
-      - "LICENSE"
+    paths:
+      - "QuickerRecorder/**"
+      - "QuickerRecorder.xcodeproj/**"
+      - "Packages/**"
+      - ".github/workflows/test.yml"
   pull_request:
-    paths-ignore:
-      - "**.md"
-      - "img/**"
-      - "Casks/**"
-      - ".github/FUNDING.yml"
-      - "LICENSE"
+    paths:
+      - "QuickerRecorder/**"
+      - "QuickerRecorder.xcodeproj/**"
+      - "Packages/**"
+      - ".github/workflows/test.yml"
   workflow_call:
   workflow_dispatch:
 
