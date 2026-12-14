@@ -191,14 +191,17 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         }
     }
     
-    /// True when macOS opened the app as a login item. Read from the launch Apple
-    /// event, which is only current during applicationWillFinishLaunching.
+    /// True when macOS opened the app at login. Read from the launch Apple event, which
+    /// is only current during applicationWillFinishLaunching: the old login items mark
+    /// it, and "Launch at login" (SMAppService) launches with no event at all, where an
+    /// open from Finder, the Dock or Spotlight always sends one.
     private var launchedAtLogin = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         let event = NSAppleEventManager.shared().currentAppleEvent
-        launchedAtLogin = event?.eventID == kAEOpenApplication
+        let markedAsLoginItem = event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
+        launchedAtLogin = markedAsLoginItem || (event == nil && SMAppService.mainApp.status == .enabled)
         scPerm = SCContext.updateAvailableContentSync() != nil
         
         let process = NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == Bundle.main.bundleIdentifier })
@@ -350,10 +353,11 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         Updates.shared.start()
         closeAllWindow()
         installCameraPreviewObservers()
-        // Opening the app shows area selection, whatever the Dock and menu bar
-        // settings: with both off there's otherwise no way in. A login launch stays
-        // quiet if there's somewhere to open it from later.
-        if !launchedAtLogin || (!showOnDock && !showMenubar) {
+        // Starting the app just starts it: the menu bar item and the shortcuts are
+        // ready, and opening it again (Dock, Spotlight, Finder) shows area selection.
+        // The exception is a launch by hand with neither a Dock icon nor a menu bar
+        // item, which would otherwise show no sign of the app at all.
+        if !showOnDock && !showMenubar && !launchedAtLogin {
             _ = applicationShouldHandleReopen(NSApp, hasVisibleWindows: true)
         }
     }
