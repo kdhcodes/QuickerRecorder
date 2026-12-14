@@ -38,7 +38,9 @@ jobs:
 
   release:
     needs: test
-    runs-on: macos-latest
+    # Intel runners: GitHub's Apple Silicon pool has often been too busy to start a job at
+    # all. Release builds are universal (arm64 and x86_64) whichever Mac builds them.
+    runs-on: macos-26-intel
     env:
       APP_NAME: QuickerRecorder
       TEAM_ID: 7323Q56UFD
@@ -144,6 +146,10 @@ jobs:
           "${sign[@]}" --entitlements QuickerRecorder/QuickerRecorder.entitlements "$APP"
           codesign --verify --deep --strict --verbose=2 "$APP"
           codesign -dvv "$APP" 2>&1 | grep -E "^(Authority|TeamIdentifier|Runtime|Identifier)"
+          # Built on an Intel runner, so make sure it's universal.
+          archs="$(lipo -archs "$APP/Contents/MacOS/$APP_NAME")"
+          echo "Architectures: $archs"
+          [[ "$archs" == *arm64* && "$archs" == *x86_64* ]] || { echo "::error::Not a universal build: $archs"; exit 1; }
           codesign -dvv "$FW/Versions/B/Autoupdate" 2>&1 | grep -E "^(Authority|TeamIdentifier)"
 
       - name: Notarize and staple

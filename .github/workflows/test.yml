@@ -31,7 +31,9 @@ jobs:
   # first, then the app build.
   test:
     name: Tests and app build
-    runs-on: macos-latest
+    # Intel runners: GitHub's Apple Silicon pool has often been too busy to start a job at
+    # all. Release builds are universal (arm64 and x86_64) whichever Mac builds them.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
 
