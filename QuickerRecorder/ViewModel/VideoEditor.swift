@@ -560,24 +560,6 @@ struct TrimView: View {
             }
             .padding(.leading, 80) // clear of the traffic lights
             Spacer()
-            Button(action: model.copy) {
-                Image(systemName: model.justCopied ? "checkmark" : "doc.on.doc")
-                    .contentTransition(.symbolEffect(.replace))
-            }
-                .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
-                .accessibilityLabel(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"))
-                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
-            Button(action: model.copyAsGIF) {
-                if model.justCopiedGIF {
-                    Image(systemName: "checkmark")
-                } else {
-                    Text(verbatim: "GIF").font(.system(size: 10, weight: .heavy))
-                }
-            }
-                .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
-                .disabled(!model.hasVideo)
-                .accessibilityLabel(model.justCopiedGIF ? String(localized: "Copied") : String(localized: "Copy as GIF"))
-                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip as a GIF") : String(localized: "Copy as GIF"))
             Button(action: model.share) { Image(systemName: "square.and.arrow.up") }
                 .buttonStyle(GlassCircleButtonStyle(diameter: 32, iconSize: 14))
                 .background(ShareAnchor(model: model))
@@ -631,6 +613,25 @@ struct TrimView: View {
                     .lineLimit(1)
                 }
                 Spacer()
+                // Copying sits with saving: in this window, copying is the usual outcome.
+                Button(action: model.copy) {
+                    Label(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"),
+                          systemImage: model.justCopied ? "checkmark" : "doc.on.doc")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
+                Button(action: model.copyAsGIF) {
+                    Label(model.justCopiedGIF ? String(localized: "Copied") : String(localized: "Copy as GIF"),
+                          systemImage: model.justCopiedGIF ? "checkmark" : "photo.stack")
+                        .contentTransition(.symbolEffect(.replace))
+                }
+                .buttonStyle(.glass)
+                .controlSize(.large)
+                .disabled(!model.hasVideo)
+                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip as a GIF") : String(localized: "Copy as GIF"))
+                Divider().frame(height: 24)
                 Button("Save As…", action: model.saveAs)
                     .buttonStyle(.glass)
                     .controlSize(.large)
