@@ -145,6 +145,7 @@ extension AppDelegate {
 
     func record(filter: SCContentFilter) async {
         SCContext.timeOffset = CMTimeMake(value: 0, timescale: 0)
+        SCContext.lastPTS = nil
         SCContext.isPaused = false
         SCContext.micMuted = false
         SCContext.discardRecording = false
@@ -464,6 +465,11 @@ extension AppDelegate {
     }
     
     func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of outputType: SCStreamOutputType) {
+        // Only the current recording's stream. A stopped stream still delivers a few
+        // samples; they used to set lastPTS again after Stop, so the next recording
+        // appended audio before its writer session had started, which AVFoundation
+        // answers with an exception (a crash).
+        guard stream === SCContext.stream else { return }
         if SCContext.saveFrame, let imageBuffer = sampleBuffer.imageBuffer {
             SCContext.saveFrame = false
             
@@ -574,7 +580,8 @@ extension AppDelegate {
                 do { try SCContext.audioFile?.write(from: samples) }
                 catch { assertionFailure(String(localized: "audio file writing issue")) }
             } else {
-                if SCContext.lastPTS == nil { return }
+                // Not before the writer session has started (with the first video frame).
+                if SCContext.lastPTS == nil || SCContext.startTime == nil || SCContext.vW?.status != .writing { return }
                 if SCContext.awInput.isReadyForMoreMediaData { SCContext.awInput.append(SCContext.offsetForPauses(SampleBuffer)) }
             }
         case .microphone:

@@ -348,7 +348,10 @@ class SCContext {
         NSApp.closeWindows(.areaOutline)
         
         if stream != nil { stream.stopCapture() }
-        stream = nil
+        // From here the sample handler ignores the stream (it checks it's the current
+        // one). Doing it on the capture queue waits for any sample already halfway
+        // through being appended, so none is appended after the inputs are finished below.
+        captureQueue.sync { stream = nil }
         let micWasStarted = micStarted
         if micStarted {
             micInput?.markAsFinished()
