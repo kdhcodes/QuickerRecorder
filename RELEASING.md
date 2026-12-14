@@ -104,5 +104,5 @@ The cask has `auto_updates true`, so `brew upgrade` (and `onActivation.upgrade`)
 
 - **Notarization rejected:** the workflow prints `notarytool log`. Usually some nested code isn't signed with the Developer ID, the hardened runtime and a timestamp. Check the "Re-sign Sparkle's helpers" step covers everything in `Contents/Frameworks`.
 - **"appcast.xml isn't signed":** `generate_appcast` skips signing when the private key doesn't match `SUPublicEDKey`. Check the secret is the key from your keychain.
-- **The Xcode check fails:** the runner's newest stable Xcode is older than 26. Pin a newer `runs-on` image (e.g. `macos-26`) in both workflows.
+- **The Xcode check fails:** the runner's newest stable Xcode is older than 26. Pin a newer `runs-on` image in both workflows (they use `macos-26-intel`, GitHub's Intel macOS 26 runners, because the Apple Silicon pool, `macos-26`, often had no runner free; releases are universal either way).
 - **The cask bump fails to push:** `main` is protected, or has a commit the workflow didn't fetch. Bump the cask by hand (`version` and `sha256` from the release notes).

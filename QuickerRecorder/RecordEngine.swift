@@ -224,7 +224,7 @@ extension AppDelegate {
         if !audioOnly && !encoderIsH265 { fitToH264HardwareEncoder(conf) }
         
         let stream = SCStream(filter: filter, configuration: conf, delegate: self)
-        SCContext.stream = stream
+        SCContext.captureQueue.sync { SCContext.stream = stream } // read there by the sample handler
         do {
             try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: SCContext.captureQueue)
             try stream.addStreamOutput(self, type: .audio, sampleHandlerQueue: SCContext.captureQueue)
@@ -595,7 +595,10 @@ extension AppDelegate {
         print(String(localized: "closing stream with error:\n"), error,
               String(localized: "\nthis might be due to the window closing or the user stopping from the sonoma ui"))
         DispatchQueue.main.async {
-            SCContext.stream = nil
+            // Only the current recording's stream: an old one reporting late must not stop
+            // a new recording, and a stream that failed to start is handled by record().
+            guard stream === SCContext.stream else { return }
+            SCContext.captureQueue.sync { SCContext.stream = nil }
             SCContext.stopRecording()
         }
     }

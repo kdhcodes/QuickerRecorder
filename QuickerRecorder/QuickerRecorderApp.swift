@@ -201,7 +201,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, SCStreamDelegate, SCStreamOu
         let event = NSAppleEventManager.shared().currentAppleEvent
         let markedAsLoginItem = event?.eventID == kAEOpenApplication
             && event?.paramDescriptor(forKeyword: keyAEPropData)?.enumCodeValue == keyAELaunchedAsLogInItem
-        launchedAtLogin = markedAsLoginItem || (event == nil && SMAppService.mainApp.status == .enabled)
+        // No event alone isn't enough: Xcode and Terminal launch without one too, but
+        // only launchd (process 1) starts a login item.
+        launchedAtLogin = markedAsLoginItem
+            || (event == nil && getppid() == 1 && SMAppService.mainApp.status == .enabled)
         scPerm = SCContext.updateAvailableContentSync() != nil
         
         let process = NSWorkspace.shared.runningApplications.filter({ $0.bundleIdentifier == Bundle.main.bundleIdentifier })

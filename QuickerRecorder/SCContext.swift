@@ -325,7 +325,10 @@ class SCContext {
     static func pauseRecording() {
         isPaused.toggle()
         PopoverState.shared.isPaused = isPaused
-        if !isPaused {
+        // startTime doubles as "the writer session has started" (the first video frame
+        // starts both), so a pause before that frame mustn't set it: the session would
+        // then never start and the next frame would be appended without one (a crash).
+        if !isPaused, startTime != nil {
             isResume = true
             startTime = Date.now.addingTimeInterval(-1) - SCContext.timePassed
         }
@@ -337,7 +340,6 @@ class SCContext {
         guard streamType != nil else { return }
         if ud.bool(forKey: "preventSleep") { SleepPreventer.shared.allowSleep() }
         autoStop = 0
-        lastPTS = nil
         recordCam = ""
         recordDevice = ""
         isMagnifierEnabled = false
@@ -352,6 +354,7 @@ class SCContext {
         // one). Doing it on the capture queue waits for any sample already halfway
         // through being appended, so none is appended after the inputs are finished below.
         captureQueue.sync { stream = nil }
+        lastPTS = nil // after the sync: a sample in flight could have set it again
         let micWasStarted = micStarted
         if micStarted {
             micInput?.markAsFinished()
@@ -533,7 +536,7 @@ class SCContext {
         }
         if vW?.status == .writing { vW.cancelWriting() } // not a finished writer from before
         if let path = filePath, !path.isEmpty { try? fd.removeItem(atPath: path) } // this attempt's file only
-        stream = nil
+        captureQueue.sync { stream = nil } // the sample handler reads it on that queue
         autoStop = 0
         mixOnStop = false
         AppDelegate.shared.closeCameraOverlay()

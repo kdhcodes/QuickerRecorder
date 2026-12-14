@@ -595,55 +595,74 @@ struct TrimView: View {
     private var bottomBar: some View {
         VStack(spacing: 0) {
             Divider()
-            HStack(spacing: 12) {
-                Button(role: .destructive, action: model.moveToTrash) {
-                    Label("Move to Trash", systemImage: "trash")
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color(nsColor: .systemRed))
-                .help(String(localized: "Move to Trash (⌘⌫)"))
-                Spacer()
-                if let busy = model.busy {
-                    HStack(spacing: 6) {
-                        ProgressView().controlSize(.small)
-                        Text(busy)
-                    }
-                    .font(.system(size: 12))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                }
-                Spacer()
-                // Copying sits with saving: in this window, copying is the usual outcome.
-                Button(action: model.copy) {
-                    Label(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"),
-                          systemImage: model.justCopied ? "checkmark" : "doc.on.doc")
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
-                Button(action: model.copyAsGIF) {
-                    Label(model.justCopiedGIF ? String(localized: "Copied") : String(localized: "Copy as GIF"),
-                          systemImage: model.justCopiedGIF ? "checkmark" : "photo.stack")
-                        .contentTransition(.symbolEffect(.replace))
-                }
-                .buttonStyle(.glass)
-                .controlSize(.large)
-                .disabled(!model.hasVideo)
-                .help(model.isTrimmed ? String(localized: "Copy the trimmed clip as a GIF") : String(localized: "Copy as GIF"))
-                Divider().frame(height: 24)
-                Button("Save As…", action: model.saveAs)
-                    .buttonStyle(.glass)
-                    .controlSize(.large)
-                Button("Save", action: model.save)
-                    .buttonStyle(.glassProminent)
-                    .controlSize(.large)
-                    .help(String(localized: "Trim, replace the recording and copy it (Return)"))
+            // Labels where they fit; in long languages at narrow widths, the trash and copy
+            // buttons drop to their icons (their tooltips still say what they do).
+            ViewThatFits(in: .horizontal) {
+                bottomRow(compact: false)
+                bottomRow(compact: true)
             }
             .disabled(model.busy != nil)
             .padding(.horizontal, 20)
             .frame(height: 64)
         }
+    }
+
+    private func bottomRow(compact: Bool) -> some View {
+        HStack(spacing: 12) {
+            Button(role: .destructive, action: model.moveToTrash) {
+                Label("Move to Trash", systemImage: "trash").compactLabel(compact)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color(nsColor: .systemRed))
+            .help(String(localized: "Move to Trash (⌘⌫)"))
+            Spacer(minLength: 8)
+            if let busy = model.busy {
+                HStack(spacing: 6) {
+                    ProgressView().controlSize(.small)
+                    Text(busy)
+                }
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            // Copying sits with saving: in this window, copying is the usual outcome.
+            Button(action: model.copy) {
+                Label(model.justCopied ? String(localized: "Copied") : String(localized: "Copy"),
+                      systemImage: model.justCopied ? "checkmark" : "doc.on.doc")
+                    .contentTransition(.symbolEffect(.replace))
+                    .compactLabel(compact)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .help(model.isTrimmed ? String(localized: "Copy the trimmed clip") : String(localized: "Copy the recording"))
+            Button(action: model.copyAsGIF) {
+                Label(model.justCopiedGIF ? String(localized: "Copied") : String(localized: "Copy as GIF"),
+                      systemImage: model.justCopiedGIF ? "checkmark" : "photo.stack")
+                    .contentTransition(.symbolEffect(.replace))
+                    .compactLabel(compact)
+            }
+            .buttonStyle(.glass)
+            .controlSize(.large)
+            .disabled(!model.hasVideo)
+            .help(model.isTrimmed ? String(localized: "Copy the trimmed clip as a GIF") : String(localized: "Copy as GIF"))
+            Divider().frame(height: 24)
+            Button("Save As…", action: model.saveAs)
+                .buttonStyle(.glass)
+                .controlSize(.large)
+            Button("Save", action: model.save)
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .help(String(localized: "Trim, replace the recording and copy it (Return)"))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+private extension View {
+    /// Icon only when `compact`, for the trim window's bottom bar.
+    @ViewBuilder func compactLabel(_ compact: Bool) -> some View {
+        if compact { labelStyle(.iconOnly) } else { self }
     }
 }
 
